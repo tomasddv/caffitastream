@@ -95,6 +95,8 @@ COMBOS={
  '900474':('cervezas','pure_gold'),   # PURE GOLD lata 473 cc + botella 330 cc; confirmado 29/10
  '900487':('cervezas','pure_gold'),   # CHESS: Pure Gold 330 cc + 473 cc, captura confirmada.
  '900509':('cervezas','cero'),        # Copia COMBO 0.0 KT (JUNIO), familia confirmada por el usuario.
+ '900485':('cervezas','latones'),     # Copia Bajo Drop: composicion 710 cc confirmada en CHESS.
+ '900486':('cervezas','latones'),     # Copia FEB OP3: composicion 710 cc confirmada en CHESS.
 }
 
 # Desglose por *código exacto* según notas ERP del catálogo de combos de DDV.

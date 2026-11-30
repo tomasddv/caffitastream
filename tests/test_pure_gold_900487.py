@@ -16,3 +16,11 @@ def test_combo_900509_counts_as_zero_alcohol():
     flags,_=motor.mask_por_indicador(x)
     assert bool(flags['cero'].iloc[0])
     assert bool(flags['cervezas'].iloc[0])
+
+
+def test_copied_latones_combos_count():
+    x=pd.DataFrame({'sku':['900485','900486'],'marca':['',''],'descripcion':['',''],
+                    'calibre':['',''],'division':['',''],'unidad':['','']})
+    flags,_=motor.mask_por_indicador(x)
+    assert flags['latones'].all()
+    assert flags['cervezas'].all()
