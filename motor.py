@@ -93,6 +93,7 @@ COMBOS={
  '900469':('ung',),                   # PET 500 octubre; captura CHESS verificada
  '900470':('cervezas','core'),        # Brahma FT: CCC Innovaciones Core
  '900474':('cervezas','pure_gold'),   # PURE GOLD lata 473 cc + botella 330 cc; confirmado 29/10
+ '900487':('cervezas','pure_gold'),   # CHESS: Pure Gold 330 cc + 473 cc, captura confirmada.
 }
 
 # Desglose por *código exacto* según notas ERP del catálogo de combos de DDV.
