@@ -24,3 +24,23 @@ def test_sin_fechas_no_inventa_periodo():
     with patch('motor.prepare',return_value=pd.DataFrame({'fecha':pd.to_datetime([])})):
         with pytest.raises(ValueError,match='fechas'):
             fm.fecha_periodo_ventas(pd.DataFrame())
+
+
+def test_renamed_november_closure_and_live_december():
+    files={'venta noviembre.txt':'nov-hl','ventadiaria bultos noviembre.txt':'nov-b',
+           'ventadiaria.txt':'dec-hl','ventadiaria bultos.txt':'dec-b'}
+    assert fm.filename_info('venta noviembre.txt')==('volumen',11)
+    assert fm.filename_info('venta_reporte_octubre.xlsx') is None
+    assert fm.filename_info('venta cualquier cosa noviembre.txt') is None
+    fuentes=fm.fuentes_por_periodo(files,date(2026,12,1))
+    assert fuentes[(2026,11)]=={'volumen':'nov-hl','bultos':'nov-b'}
+    assert fuentes[(2026,12)]=={'volumen':'dec-hl','bultos':'dec-b'}
+
+
+def test_public_inventory_wins_over_renamed_fallback():
+    files={'venta noviembre.txt':'new-closure','ventadiaria.txt':'1I-vewZKeotS02twpDgSnmAbYjKT4mlXG',
+           'ventadiaria bultos  .txt':'169T6XFTCJpPManqx3dUR_-0nR1rJ4TZT'}
+    entries=fm.completar_inventario(files)
+    assert 'ventadiaria noviembre.txt' not in entries
+    assert 'ventadiaria bultos noviembre.txt' not in entries
+    assert fm.fuentes_por_periodo(entries,date(2026,12,1))[(2026,11)]['volumen']=='new-closure'

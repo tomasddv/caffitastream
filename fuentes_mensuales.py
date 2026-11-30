@@ -36,9 +36,16 @@ def filename_info(name:str):
     if not p.lower().endswith('.txt'):
         return None
     words=slug(p[:-4]).split()
-    if not words or words[0] not in ('ventadiaria','ventadaria') and words[:2]!=['venta','diaria']:
+    if not words:
         return None
-    words=words[1:] if words[0] in ('ventadiaria','ventadaria') else words[2:]
+    if words[0] in ('ventadiaria','ventadaria'):
+        words=words[1:]
+    elif words[:2]==['venta','diaria']:
+        words=words[2:]
+    elif words[0]=='venta' and any(word in MES_NOMBRES for word in words[1:]):
+        words=words[1:]
+    else:
+        return None
     kind='bultos' if 'bultos' in words else 'volumen'
     words=[w for w in words if w not in ('bultos','mes','cerrado')]
     if not words: return kind,None
@@ -90,6 +97,19 @@ def inventario_publico():
     if not out:
         raise ValueError('Drive no devolvió TXT de ventas reconocibles en la carpeta')
     return out
+
+
+def completar_inventario(entries:dict[str,str])->dict[str,str]:
+    """Prioriza nombres vigentes y no reutiliza un ID renombrado en otro mes."""
+    result=dict(entries)
+    tipos={filename_info(name) for name in entries}
+    usados=set(entries.values())
+    for name,file_id in FALLBACK.items():
+        if filename_info(name) not in tipos and file_id not in usados:
+            result[name]=file_id
+            tipos.add(filename_info(name))
+            usados.add(file_id)
+    return result
 
 
 def fuentes_por_periodo(files:dict[str,str], hoy:date):

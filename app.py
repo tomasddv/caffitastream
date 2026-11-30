@@ -164,7 +164,7 @@ def drive_txt(file_id:str):
 @st.cache_data(ttl=300,show_spinner=False)
 def resolver_fuentes_mensuales(hoy:date):
     try:
-        entries={**fm.FALLBACK,**fm.inventario_publico()}
+        entries=fm.completar_inventario(fm.inventario_publico())
         return fm.fuentes_por_periodo(entries,hoy),None
     except Exception as exc:
         # Conservar la operación actual aun cuando Google no permita listar

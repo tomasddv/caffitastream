@@ -97,6 +97,7 @@ COMBOS={
  '900509':('cervezas','cero'),        # Copia COMBO 0.0 KT (JUNIO), familia confirmada por el usuario.
  '900485':('cervezas','latones'),     # Copia Bajo Drop: composicion 710 cc confirmada en CHESS.
  '900486':('cervezas','latones'),     # Copia FEB OP3: composicion 710 cc confirmada en CHESS.
+ '900488':('cervezas','core'),        # Copia de 900473: Brahma y Quilmes 269 cc SUR.
 }
 
 # Desglose por *código exacto* según notas ERP del catálogo de combos de DDV.
@@ -136,12 +137,18 @@ COMBO_UNG_SKUS = {
 # Se recalculan por período y permanecen revisables en la vista del tablero.
 COMBOS_BASE=dict(COMBOS)
 COPIAS_AUTOMATICAS:dict[str,str]={}
+COPIAS_CONFIRMADAS_NOVIEMBRE = {
+    '900498':'900444', '900494':'900392', '900500':'900468',
+    '900501':'900469', '900491':'900410', '900499':'900465',
+    '900490':'900408', '900493':'900391', '900495':'900439',
+    '900496':'900438', '900492':'900377', '900489':'900470',
+}
 
 def set_copy_aliases(aliases:dict[str,str]|None=None):
     """Activa copias de CHESS identificadas inequívocamente por descripción."""
     COPIAS_AUTOMATICAS.clear()
     COMBOS.clear();COMBOS.update(COMBOS_BASE)
-    for copia,original in (aliases or {}).items():
+    for copia,original in {**COPIAS_CONFIRMADAS_NOVIEMBRE,**(aliases or {})}.items():
         copia=str(copia)
         original=str(original)
         if copia in COMBOS_BASE or copia==original:
@@ -435,7 +442,7 @@ def compradores_innovaciones_core(x:pd.DataFrame, por_promotor:bool=False) -> pd
         directos = pares[cols].drop_duplicates()
     familias_catalogo=familias_por_componentes()
     if ACTIVE_PROFILE=='2026-11':
-        codigos = sorted({'900473'} | {sku for sku, familias in familias_catalogo.items() if 'core' in familias} | {new for new,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
+        codigos = sorted({'900473','900488'} | {sku for sku, familias in familias_catalogo.items() if 'core' in familias} | {new for new,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
     else:
         codigos = sorted({sku for sku, familias in COMBOS.items() if 'core' in familias}
                          | {sku for sku, familias in familias_catalogo.items() if 'core' in familias})
@@ -471,7 +478,7 @@ def mask_por_indicador(x):
     familias_catalogo=familias_por_componentes()
     for k in flags:
         if ACTIVE_PROFILE=='2026-11' and k=='core':
-            combo_skus=({'900473'} | {s for s,v in familias_catalogo.items() if k in v} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
+            combo_skus=({'900473','900488'} | {s for s,v in familias_catalogo.items() if k in v} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
         elif ACTIVE_PROFILE=='2026-11' and k=='redbull':
             # Black: clasificar combos solo si ALGUNO de sus SKU es Pepsi Black.
             # Evita contar combos de Pepsi común, como 900408, como Pepsi Black.
