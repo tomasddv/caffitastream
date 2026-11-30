@@ -174,11 +174,11 @@ def resolver_fuentes_mensuales(hoy:date):
 
 
 @st.cache_data(ttl=300,show_spinner=False)
-def load_month(ym:tuple[int,int],vol_id:str|None,bul_id:str|None):
+def load_month(ym:tuple[int,int],vol_id:str|None,bul_id:str|None,current_ym:tuple[int,int]|None=None):
     if not vol_id and not bul_id:
         raise ValueError(f'No encuentro archivos para {fm.periodo_nombre(ym)} en Drive.')
-    cierre=ym!= (datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).year,
-                  datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).month)
+    calendario=datetime.now(ZoneInfo('America/Argentina/Buenos_Aires'))
+    cierre=ym!=(current_ym or (calendario.year,calendario.month))
     if vol_id and bul_id:
         vol=fm.filtrar_y_validar_mes(leer_tsv(drive_txt(vol_id)),ym)
         bul=fm.filtrar_y_validar_mes(leer_tsv(drive_txt(bul_id)),ym)
@@ -331,8 +331,18 @@ def cargar_padron_periodo(ym:tuple[int,int]):
     return cargar_padron(BASE / 'clientes_p1_p4.csv')
 
 hoy_ar=datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date()
-current_ym=(hoy_ar.year,hoy_ar.month)
-previous_ym=fm.mes_anterior(hoy_ar)
+try:
+    fuentes_calendario,_=resolver_fuentes_mensuales(hoy_ar)
+    fuente_viva=fuentes_calendario[(hoy_ar.year,hoy_ar.month)]
+    live_id=fuente_viva['volumen'] or fuente_viva['bultos']
+    if not live_id:
+        raise ValueError('No se encontro ventadiaria en Drive.')
+    fecha_operativa=fm.fecha_periodo_ventas(leer_tsv(drive_txt(live_id)))
+except Exception:
+    st.error('No pude determinar el periodo de ventadiaria. Actualiza la pagina para reintentar la lectura de Drive.')
+    st.stop()
+current_ym=(fecha_operativa.year,fecha_operativa.month)
+previous_ym=fm.mes_anterior(fecha_operativa)
 period_options={'📈 Mes corriente · '+fm.periodo_nombre(current_ym):current_ym,
                 '🔒 Mes anterior cerrado · '+fm.periodo_nombre(previous_ym):previous_ym}
 with st.sidebar:
@@ -353,12 +363,12 @@ copias_por_revisar=pd.DataFrame()
 error_referencia_copias=''
 try:
     with st.spinner(f'Cargando {fm.periodo_nombre(selected_ym)} y clasificación de clientes desde Drive...'):
-        fuentes,error_inventario=resolver_fuentes_mensuales(hoy_ar)
+        fuentes,error_inventario=resolver_fuentes_mensuales(fecha_operativa)
         if error_inventario:
             st.warning('No se pudo listar automáticamente toda la carpeta de Drive. Se usan IDs de contingencia ya verificados. '
                        'Para próximos cierres es necesario poder consultar la carpeta. Detalle: '+error_inventario)
         periodo_fuente=fuentes[selected_ym]
-        vol,bultos,cierre_parcial=load_month(selected_ym,periodo_fuente['volumen'],periodo_fuente['bultos'])
+        vol,bultos,cierre_parcial=load_month(selected_ym,periodo_fuente['volumen'],periodo_fuente['bultos'],current_ym)
         reporte_clientes=load_reporte_clientes()
         excluidos_people=clientes_clie_people(reporte_clientes)
         padron_activo=filtrar_padron_people(padron,excluidos_people)
@@ -369,12 +379,12 @@ try:
     if fechas.empty: raise ValueError('No se identificaron fechas de venta.')
     ultimo=fechas.max().date(); primero=fechas.min().date()
     minimo_mes,maximo_mes=fm.periodo_bounds(selected_ym)
-    corte_default=min(ultimo,hoy_ar) if selected_ym==current_ym else ultimo
+    corte_default=ultimo
     if corte_default < primero: raise ValueError('No hay ventas válidas hasta el día seleccionado.')
     with st.sidebar:
         st.success(f'{fm.periodo_nombre(selected_ym)} · {len(bultos):,} registros'.replace(',','.'))
         st.caption(f'Ventas: {primero:%d/%m/%Y} al {ultimo:%d/%m/%Y}')
-        if ultimo>hoy_ar: st.warning('Drive contiene fechas futuras; se excluyen por defecto.')
+        if ultimo>hoy_ar: st.info('El periodo operativo sigue la ultima fecha facturada del archivo de venta.')
         periodo=st.date_input('Rango dentro del mes',value=(primero,corte_default),
                               min_value=minimo_mes,max_value=maximo_mes,key=f'rango_{selected_ym[0]}_{selected_ym[1]}')
     if isinstance(periodo,(tuple,list)) and len(periodo)==2:
@@ -442,7 +452,7 @@ if valid_ok:
         referencia_fuentes=fuentes.get(ym_referencia)
         if referencia_fuentes and referencia_fuentes.get('volumen'):
             _,ref_bultos,ref_provisional=load_month(
-                ym_referencia,referencia_fuentes.get('volumen'),referencia_fuentes.get('bultos'))
+                ym_referencia,referencia_fuentes.get('volumen'),referencia_fuentes.get('bultos'),current_ym)
             ref_padron=cargar_padron_periodo(ym_referencia)
             ref_padron=filtrar_padron_people(ref_padron,excluidos_people)
             # Deliberadamente NO cambiar set_runtime_profile: Pepsi Black y CCC 269

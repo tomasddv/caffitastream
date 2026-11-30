@@ -14,10 +14,12 @@ import pandas as pd
 
 FOLDER_ID = '1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot'
 MES_NOMBRES = ('enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')
-# IDs comprobados al 2/11/2026. Se usan sólo si la enumeración pública falla.
+# IDs comprobados al 30/11/2026. Se usan solo si falla el inventario.
 FALLBACK = {
-    'ventadiaria.txt':'1I-vewZKeotS02twpDgSnmAbYjKT4mlXG',
-    'ventadiaria bultos.txt':'169T6XFTCJpPManqx3dUR_-0nR1rJ4TZT',
+    'ventadiaria.txt':'1piHQ0G0djKSJ1OrMPmES51NBDlOjxCdO',
+    'ventadiaria bultos.txt':'1o0LoYZCXOJygzsq2z4lVxvMZnfYDOGmj',
+    'ventadiaria noviembre.txt':'1I-vewZKeotS02twpDgSnmAbYjKT4mlXG',
+    'ventadiaria bultos noviembre.txt':'169T6XFTCJpPManqx3dUR_-0nR1rJ4TZT',
     'ventadiaria octubre.txt':'190CTcpwpXnb3r8jBMnwDYJVWsED8hVI2',
 }
 
@@ -50,6 +52,15 @@ def mes_anterior(hoy:date)->tuple[int,int]:
     return (hoy.year-1,12) if hoy.month==1 else (hoy.year,hoy.month-1)
 
 
+def fecha_periodo_ventas(raw:pd.DataFrame)->date:
+    """El periodo operativo sigue la ultima fecha facturada, no el calendario."""
+    from motor import prepare
+    fechas=prepare(raw)['fecha'].dropna()
+    if fechas.empty:
+        raise ValueError('No se identificaron fechas de venta en ventadiaria.')
+    return fechas.max().date()
+
+
 def periodo_nombre(ym:tuple[int,int]):
     return f'{MES_NOMBRES[ym[1]-1].capitalize()} {ym[0]}'
 
@@ -67,7 +78,7 @@ def inventario_publico():
     ID conocidos de contingencia y avisa en pantalla.
     """
     import gdown
-    items=gdown.download_folder(id=FOLDER_ID,skip_download=True,remaining_ok=True,
+    items=gdown.download_folder(id=FOLDER_ID,skip_download=True,
                                 quiet=True,use_cookies=False)
     if items is None:
         raise RuntimeError('Drive no permitió enumerar los archivos de la carpeta pública')
