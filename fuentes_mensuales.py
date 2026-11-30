@@ -16,8 +16,8 @@ FOLDER_ID = '1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot'
 MES_NOMBRES = ('enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre')
 # IDs comprobados al 30/11/2026. Se usan solo si falla el inventario.
 FALLBACK = {
-    'ventadiaria.txt':'1piHQ0G0djKSJ1OrMPmES51NBDlOjxCdO',
-    'ventadiaria bultos.txt':'1o0LoYZCXOJygzsq2z4lVxvMZnfYDOGmj',
+    'ventadiaria.txt':'1I-vewZKeotS02twpDgSnmAbYjKT4mlXG',
+    'ventadiaria bultos.txt':'19-ExXnw1uuFbEDeeDi_TvfhWK1Y4oHfd',
     'ventadiaria noviembre.txt':'1I-vewZKeotS02twpDgSnmAbYjKT4mlXG',
     'ventadiaria bultos noviembre.txt':'169T6XFTCJpPManqx3dUR_-0nR1rJ4TZT',
     'ventadiaria octubre.txt':'190CTcpwpXnb3r8jBMnwDYJVWsED8hVI2',
@@ -117,7 +117,10 @@ def fuentes_por_periodo(files:dict[str,str], hoy:date):
     current=(hoy.year,hoy.month); previous=mes_anterior(hoy)
     out={current:{'volumen':None,'bultos':None},previous:{'volumen':None,'bultos':None}}
     seen={}
-    for name,id in files.items():
+    nombres={}
+    ordered=sorted(files.items(),key=lambda item: Path(item[0]).name.lower() not in
+                   {'ventadiaria.txt','ventadiaria bultos.txt'})
+    for name,id in ordered:
         info=filename_info(name)
         if not info: continue
         kind,m=info
@@ -126,8 +129,15 @@ def fuentes_por_periodo(files:dict[str,str], hoy:date):
             if (m is None and ym==current) or (m==ym[1] and ym==previous):
                 key=(ym,kind)
                 if key in seen and seen[key]!=id:
-                    raise ValueError(f'Hay fuentes duplicadas para {periodo_nombre(ym)} / {kind}.')
+                    # El archivo vivo con nombre exacto tiene prioridad sobre
+                    # copias antiguas con espacios o variantes del nombre.
+                    exacto='ventadiaria bultos.txt' if kind=='bultos' else 'ventadiaria.txt'
+                    if m is None and Path(nombres[key]).name.lower()==exacto:
+                        continue
+                    if not (m is None and Path(name).name.lower()==exacto):
+                        raise ValueError(f'Hay fuentes duplicadas para {periodo_nombre(ym)} / {kind}.')
                 seen[key]=id
+                nombres[key]=name
                 out[ym][kind]=id
     return out
 

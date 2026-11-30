@@ -44,3 +44,19 @@ def test_public_inventory_wins_over_renamed_fallback():
     assert 'ventadiaria noviembre.txt' not in entries
     assert 'ventadiaria bultos noviembre.txt' not in entries
     assert fm.fuentes_por_periodo(entries,date(2026,12,1))[(2026,11)]['volumen']=='new-closure'
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_exact_live_bultos_wins_over_old_spaced_copy(reverse):
+    pairs=[('ventadiaria bultos  .txt','old'),('ventadiaria bultos.txt','current'),
+           ('ventadiaria.txt','volume')]
+    if reverse:
+        pairs.reverse()
+    fuentes=fm.fuentes_por_periodo(dict(pairs),date(2026,11,30))
+    assert fuentes[(2026,11)]=={'volumen':'volume','bultos':'current'}
+
+
+def test_ambiguous_live_copies_still_raise():
+    with pytest.raises(ValueError,match='duplicadas'):
+        fm.fuentes_por_periodo({'ventadiaria bultos .txt':'a',
+                               'venta diaria bultos.txt':'b'},date(2026,11,30))
