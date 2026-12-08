@@ -29,17 +29,19 @@ ACTIVE_PROFILE='default'
 def set_runtime_profile(ym=None):
     """Ajusta nombres, objetivos visuales y reglas especiales por período."""
     global ACTIVE_PROFILE
-    profile='2026-11' if tuple(ym or ())==(2026,11) else 'default'
+    period=tuple(ym or ())
+    profile='2026-11' if period==(2026,11) else ('269' if len(period)==2 and period>=(2026,12) else 'default')
     ACTIVE_PROFILE=profile
     set_copy_aliases({})
     OBJETIVOS.clear(); OBJETIVOS.update(DEFAULT_OBJETIVOS)
     NOMBRES.clear(); NOMBRES.update(DEFAULT_NOMBRES)
     PROMOTOR_LABELS.clear(); PROMOTOR_LABELS.update(DEFAULT_PROMOTOR_LABELS)
+    if profile in {'2026-11','269'}:
+        NOMBRES['core']='CCC 269'
+        PROMOTOR_LABELS['core']='Ccc 269'
     if profile=='2026-11':
         OBJETIVOS.update({'pure_gold':354,'mi':361,'cero':599,'latones':879,'core':323,'ung':10324,'h2oh':359,'redbull':345})
-        NOMBRES['core']='CCC 269'
         NOMBRES['redbull']='CCC BLACK'
-        PROMOTOR_LABELS['core']='Ccc 269'
         PROMOTOR_LABELS['redbull']='Ccc Black'
     return profile
 PROMOTOR_ALIASES={
@@ -338,9 +340,11 @@ def familias_por_componentes() -> dict[str,set[str]]:
         if ACTIVE_PROFILE=='2026-11':
             if sku=='13950' or ('PEPSI' in (marca+' '+desc) and 'BLACK' in (marca+' '+desc)):
                 grupos.add('redbull')
-            if sku in INNOVACIONES_269:grupos.add('core')
         else:
             if 'RED BULL' in marca or 'RED BULL' in desc:grupos.add('redbull')
+        if ACTIVE_PROFILE in {'2026-11','269'}:
+            if sku in INNOVACIONES_269:grupos.add('core')
+        else:
             if clasificar_innovacion(sku,row['descripcion'],row['marca'],row['calibre'],row['division']):grupos.add('core')
         if grupos: found.setdefault(codigo,set()).update(grupos)
     for copia,original in COPIAS_AUTOMATICAS.items():
@@ -426,24 +430,19 @@ def detalle_innovaciones(x:pd.DataFrame, por_promotor:bool=False):
 
 
 def compradores_innovaciones_core(x:pd.DataFrame, por_promotor:bool=False) -> pd.DataFrame:
-    """Compradores Core con desglose seguro y combos FT de familia confirmada.
-
-    Un combo como 900470 contiene Brahma FT, reconocido por su descripción
-    y cotejado con el informe comercial, aunque la composición SKU del ERP
-    todavía está pendiente. Cuenta una vez en CCC pero NO se inventan SKU.
-    """
+    """Compradores del foco Core vigente, con neteo por cliente y combo."""
     cols = (['promotor'] if por_promotor else []) + ['cliente']
-    if ACTIVE_PROFILE=='2026-11':
-        flags,_=mask_por_indicador(x)
-        venta=x.loc[flags['core'] & x['cliente'].ne(''), cols+['bultos']].groupby(cols,as_index=False)['bultos'].sum()
+    if ACTIVE_PROFILE in {'2026-11','269'}:
+        venta=x.loc[x['sku'].isin(INNOVACIONES_269) & x['cliente'].ne(''), cols+['bultos']].groupby(cols,as_index=False)['bultos'].sum()
         directos=venta.loc[venta['bultos'].gt(0), cols].drop_duplicates()
     else:
         pares, _, _ = detalle_innovaciones(x, por_promotor=por_promotor)
         directos = pares[cols].drop_duplicates()
-    familias_catalogo=familias_por_componentes()
-    if ACTIVE_PROFILE=='2026-11':
-        codigos = sorted({'900473','900488'} | {sku for sku, familias in familias_catalogo.items() if 'core' in familias} | {new for new,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
+    if ACTIVE_PROFILE in {'2026-11','269'}:
+        componentes=obtener_componentes_innovaciones()
+        codigos = sorted({'900473','900488'} | {sku for sku, skus in componentes.items() if set(skus) & set(INNOVACIONES_269)} | {new for new,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
     else:
+        familias_catalogo=familias_por_componentes()
         codigos = sorted({sku for sku, familias in COMBOS.items() if 'core' in familias}
                          | {sku for sku, familias in familias_catalogo.items() if 'core' in familias})
     if not codigos:
@@ -477,8 +476,9 @@ def mask_por_indicador(x):
         flags['redbull']=ordinary & (marca.eq('RED BULL')|desc.str.contains('RED BULL|RB ZERO',regex=True))
     familias_catalogo=familias_por_componentes()
     for k in flags:
-        if ACTIVE_PROFILE=='2026-11' and k=='core':
-            combo_skus=({'900473','900488'} | {s for s,v in familias_catalogo.items() if k in v} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
+        if ACTIVE_PROFILE in {'2026-11','269'} and k=='core':
+            componentes=obtener_componentes_innovaciones()
+            combo_skus=({'900473','900488'} | {s for s, skus in componentes.items() if set(skus) & set(INNOVACIONES_269)} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
         elif ACTIVE_PROFILE=='2026-11' and k=='redbull':
             # Black: clasificar combos solo si ALGUNO de sus SKU es Pepsi Black.
             # Evita contar combos de Pepsi común, como 900408, como Pepsi Black.
@@ -515,6 +515,8 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
         if k=='1890':mask=mask & x['cliente'].isin(padr)
         if k=='core':
             _, _, pendientes_core=detalle_innovaciones(x)
+            if ACTIVE_PROFILE in {'2026-11','269'}:
+                pendientes_core=pendientes_core[pendientes_core['descripcion'].map(canon).str.contains(r'\b269\b',regex=True,na=False)]
             compradores=set(compradores_innovaciones_core(x)['cliente'])
             real=len(compradores)
         elif k=='ung':
@@ -531,7 +533,7 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
         ratio=real/goal if real is not None else None
         coverage=real/len(padr) if k=='1890' and real is not None else None
         if k=='core':
-            if ACTIVE_PROFILE=='2026-11':
+            if ACTIVE_PROFILE in {'2026-11','269'}:
                 estado=('CALCULADO · Quilmes y Brahma 269 cc (incluye combos reconocidos)' if pendientes_core.empty else 'PARCIAL · revisar combos 269')
             else:
                 estado=('PARCIAL · combos 900470 / 900473: CCC incluido; faltan SKU componentes' if (x['sku'].isin(('900470','900473')) & x['bultos'].gt(0)).any() else ('CALCULADO · Innovaciones 269 cc + Brahma FT' if pendientes_core.empty else 'PARCIAL · revisar combos de innovaciones'))
@@ -576,13 +578,8 @@ def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFram
             pares,_=detalle_tbd_ung(x,por_promotor=True)
             serie=pares.groupby('promotor').size()
         elif ind=='core':
-            if ACTIVE_PROFILE=='2026-11':
-                mask=flags[ind] & x['cliente'].ne('')
-                venta=x.loc[mask,['promotor','cliente','bultos']].groupby(['promotor','cliente'],as_index=False)['bultos'].sum()
-                serie=venta.loc[venta['bultos'].gt(0)].groupby('promotor')['cliente'].nunique()
-            else:
-                clientes_core=compradores_innovaciones_core(x,por_promotor=True)
-                serie=clientes_core.groupby('promotor')['cliente'].nunique()
+            clientes_core=compradores_innovaciones_core(x,por_promotor=True)
+            serie=clientes_core.groupby('promotor')['cliente'].nunique()
         else:
             mask=flags[ind] & x['cliente'].ne('')
             if ind=='1890':
@@ -599,12 +596,7 @@ def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFram
         if ind=='ung':
             valor=len(detalle_tbd_ung(x)[0])
         elif ind=='core':
-            if ACTIVE_PROFILE=='2026-11':
-                mask=global_flags[ind] & x['cliente'].ne('')
-                venta=x.loc[mask,['cliente','bultos']].groupby('cliente',sort=False)['bultos'].sum()
-                valor=int(venta.gt(0).sum())
-            else:
-                valor=compradores_innovaciones_core(x)['cliente'].nunique()
+            valor=compradores_innovaciones_core(x)['cliente'].nunique()
         else:
             mask=global_flags[ind] & x['cliente'].ne('')
             if ind=='1890':mask=mask & x['cliente'].isin(padr)

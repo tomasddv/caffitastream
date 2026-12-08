@@ -651,14 +651,19 @@ with tab_general:
                 file_name=f'auditoria_ccc_{k_auditar}_{selected_ym[0]}_{selected_ym[1]:02d}.csv',
                 mime='text/csv',key='csv_auditoria_black_h2oh')
 
-        core_titulo='CCC 269' if selected_ym==(2026,11) else 'Innovaciones Core · Brahma y Quilmes 269 cc + Brahma FT'
-        core_caption=('Real = clientes únicos con compra neta positiva de Brahma y Quilmes 269 cc. Un mismo cliente cuenta una sola vez, aunque compre varios SKU y bultos.' if selected_ym==(2026,11) else 'Real = clientes únicos con compra neta positiva de cualquier innovación. Un mismo cliente cuenta una sola vez, aunque compre varios SKU y bultos.')
+        solo_269=selected_ym>=(2026,11)
+        core_titulo='CCC 269' if solo_269 else 'Innovaciones Core · Brahma y Quilmes 269 cc + Brahma FT'
+        core_caption=('Real = clientes únicos con compra neta positiva de Brahma y Quilmes 269 cc. Un mismo cliente cuenta una sola vez, aunque compre varios SKU y bultos.' if solo_269 else 'Real = clientes únicos con compra neta positiva de cualquier innovación. Un mismo cliente cuenta una sola vez, aunque compre varios SKU y bultos.')
         st.subheader(core_titulo)
         st.caption(core_caption)
         innov_pares, innov_resumen, innov_pendientes=detalle_innovaciones(xf)
+        if solo_269:
+            innov_pares=innov_pares[innov_pares['familia'].str.contains('269',regex=False,na=False)]
+            innov_resumen=innov_resumen[innov_resumen['familia'].str.contains('269',regex=False,na=False)]
+            innov_pendientes=innov_pendientes[innov_pendientes['descripcion'].str.contains(r'\b269\b',regex=True,na=False)]
         c1,c2,c3=st.columns(3)
         compradores_core_actual=compradores_innovaciones_core(xf)
-        c1.metric('Clientes compradores de innovaciones' if selected_ym!=(2026,11) else 'Clientes compradores 269',len(compradores_core_actual))
+        c1.metric('Clientes compradores 269' if solo_269 else 'Clientes compradores de innovaciones',len(compradores_core_actual))
         goals_actual=objetivos_periodo(selected_ym,len(padron_activo))
         c2.metric('Objetivo comercial',goals_actual['core'])
         c3.metric('Alcance',f'{len(compradores_core_actual) / goals_actual["core"]:.1%}')
