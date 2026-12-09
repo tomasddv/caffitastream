@@ -85,6 +85,8 @@ def nombres_periodo(ym:tuple[int,int])->dict[str,str]:
     names=dict(NOMBRES)
     if ym==(2026,11):
         names.update(NOVIEMBRE_2026_NOMBRES)
+    elif ym>=(2026,12):
+        names['redbull']='CCC PEPSI BLACK'
     return names
 
 def armonizar_rows_periodo(rows, ym:tuple[int,int], padron_len:int|None=None):
@@ -617,7 +619,7 @@ with tab_general:
         # mismas máscaras y netos que el motor general, sin otros KPI ni nuevas solapas.
         with st.expander('🔎 Auditoría CCC BLACK y H2OH! · clientes, SKU y combos'):
             st.caption('Mismo rango que los KPI generales. CLIE PEOPLE excluidos. Un cliente suma 1 si su volumen neto de la familia es positivo; devoluciones incluidas. Los combos aparecen por código, y las copias heredan la familia del original confirmado.')
-            nombre_negro='CCC BLACK' if selected_ym==(2026,11) else 'CCC RED BULL'
+            nombre_negro=nombres_periodo(selected_ym)['redbull']
             indicador_auditar=st.selectbox('Indicador', [nombre_negro,'CCC H2OH!'],key='auditoria_ccc_categoria')
             k_auditar='redbull' if indicador_auditar==nombre_negro else 'h2oh'
             flags_auditar,combos_auditar=_ddv_motor.mask_por_indicador(xf)

@@ -39,6 +39,8 @@ def set_runtime_profile(ym=None):
     if profile in {'2026-11','269'}:
         NOMBRES['core']='CCC 269'
         PROMOTOR_LABELS['core']='Ccc 269'
+        NOMBRES['redbull']='CCC PEPSI BLACK'
+        PROMOTOR_LABELS['redbull']='Ccc Pepsi Black'
     if profile=='2026-11':
         OBJETIVOS.update({'pure_gold':354,'mi':361,'cero':599,'latones':879,'core':323,'ung':10324,'h2oh':359,'redbull':345})
         NOMBRES['redbull']='CCC BLACK'
@@ -337,7 +339,7 @@ def familias_por_componentes() -> dict[str,set[str]]:
         if marca in {'STELLA ARTOIS 0 0','QUILMES 0 0','CORONA CERO'} or re.search(r'\b0 0\b',desc):grupos.add('cero')
         if re.search(r'\b710 CC LATAS\b',calibre):grupos.add('latones')
         if marca=='H2OH' or 'H2OH' in desc:grupos.add('h2oh')
-        if ACTIVE_PROFILE=='2026-11':
+        if ACTIVE_PROFILE in {'2026-11','269'}:
             if sku=='13950' or ('PEPSI' in (marca+' '+desc) and 'BLACK' in (marca+' '+desc)):
                 grupos.add('redbull')
         else:
@@ -470,7 +472,7 @@ def mask_por_indicador(x):
     # H2OH! directo: incluir sus variantes de escritura, conservar neteo de devoluciones.
     flags['h2oh']=ordinary & (marca.str.contains(r'H2OH|H2O!',regex=True)
                                | desc.str.contains(r'H2OH|H2O!',regex=True))
-    if ACTIVE_PROFILE=='2026-11':
+    if ACTIVE_PROFILE in {'2026-11','269'}:
         flags['redbull']=ordinary & mascara_pepsi_black(sku,marca,desc)
     else:
         flags['redbull']=ordinary & (marca.eq('RED BULL')|desc.str.contains('RED BULL|RB ZERO',regex=True))
@@ -479,7 +481,7 @@ def mask_por_indicador(x):
         if ACTIVE_PROFILE in {'2026-11','269'} and k=='core':
             componentes=obtener_componentes_innovaciones()
             combo_skus=({'900473','900488'} | {s for s, skus in componentes.items() if set(skus) & set(INNOVACIONES_269)} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
-        elif ACTIVE_PROFILE=='2026-11' and k=='redbull':
+        elif ACTIVE_PROFILE in {'2026-11','269'} and k=='redbull':
             # Black: clasificar combos solo si ALGUNO de sus SKU es Pepsi Black.
             # Evita contar combos de Pepsi común, como 900408, como Pepsi Black.
             black_skus=set(x.loc[ordinary & mascara_pepsi_black(sku,marca,desc),'sku'])
