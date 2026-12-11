@@ -213,6 +213,13 @@ def picture(k):
     return 'data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode('ascii') if path.exists() else ''
 
 
+DECEMBER_PICTURES={
+    'andes_ccc':('andes_origen',0),'andes_tbd':('andes_origen',1),'andes_vol':('andes_origen',2),
+    'redbull':('redbull_h2oh_convivencia',0),'h2oh':('redbull_h2oh_convivencia',1),
+    'convivencia':('redbull_h2oh_convivencia',2),
+}
+
+
 def fnum(v,decimals=0):
     if v is None:return '—'
     if decimals or isinstance(v,float) and not v.is_integer():return f'{v:,.{max(decimals,1)}f}'.replace(',','X').replace('.',',').replace('X','.')
@@ -247,8 +254,14 @@ def cards_html(results,comparacion=None,fecha_referencia=None):
         cells=''.join(f'<div class="line"><span>{html.escape(label)}</span><strong class="{css}">{html.escape(str(value))}</strong></div>' for label,value,css in [
             ('Objetivo',fnum(d['objetivo'],1 if d['id']=='andes_vol' else 0),''),('Real',fnum(d['real'],1 if d['id']=='andes_vol' else 0),''),
             ('Alcance',pct,'attention'),('Faltan',fnum(d['faltan'],1 if d['id']=='andes_vol' else 0),''),('Cobertura',cov,'')])
-        image=picture(d['id'])
-        media=f'<div class="img"><img src="{image}" alt="{html.escape(d["nombre"])}"/></div>' if image else '<div class="img"></div>'
+        sprite=globals().get('DECEMBER_PICTURES',{}).get(d['id'])
+        if sprite and 'andes_ccc' in globals().get('OBJETIVOS',{}):
+            source,index=sprite
+            media=(f'<div class="img sprite" role="img" aria-label="{html.escape(d["nombre"])}" '
+                   f'style="background-image:url({picture(source)});background-position:{index*50}% 50%"></div>')
+        else:
+            image=picture(d['id'])
+            media=f'<div class="img"><img src="{image}" alt="{html.escape(d["nombre"])}"/></div>' if image else '<div class="img"></div>'
         out.append(f'''<article class="card">{media}
         <div class="heading">{html.escape(d['nombre'])}</div><div class="stats">{cells}
         <div class="bar"><div style="width:{progress:.1f}%;background:{color}"></div></div>
@@ -258,11 +271,11 @@ def cards_html(results,comparacion=None,fecha_referencia=None):
 
 STYLE='''<style>*{box-sizing:border-box;color:#000}body{font:14px Arial,sans-serif;color:#000;background:transparent;margin:0}
 .group-title{font-size:15px;line-height:1.25;margin:4px 0 10px;font-weight:700}
-.group-reference{display:block;width:100%;max-height:230px;object-fit:contain;object-position:left center;margin:0 0 12px}
 .group{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;margin-bottom:18px}
 .card{background:white;border:1px solid #dae1e9;border-radius:10px;overflow:hidden;min-width:0}
 .img{height:95px;background:white;display:flex;align-items:center;justify-content:center;padding:7px}
 .img img{height:auto;width:auto;max-height:82px;max-width:95%;object-fit:contain}
+.img.sprite{height:125px;background-repeat:no-repeat;background-size:300% auto;padding:0}
 .heading{background:#e9eef4;color:#000;text-align:center;font-weight:700;font-size:13px;min-height:42px;display:flex;align-items:center;justify-content:center;padding:6px}
 .stats{padding:8px 11px}.line{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6edf2;padding:6px 0;font-size:13px;gap:6px}
 .line strong{font-size:14px;color:#000}.line strong.attention{color:#000}
@@ -602,14 +615,13 @@ with tab_general:
         st.info('VS mes anterior sin datos: '+comparacion_estado)
     if selected_ym==(2026,12):
         by_id={row['id']:row for row in rows}
-        sections=(('Indicadores principales',[by_id[k] for k in ('core','pure_gold','brahma_ft')],None),
-                  ('Bonus Andes Origen',[by_id[k] for k in ('andes_ccc','andes_tbd','andes_vol')],'andes_origen'),
-                  ('Red Bull, H2OH! y convivencia',[by_id[k] for k in ('redbull','h2oh','convivencia')],'redbull_h2oh_convivencia'))
+        sections=(('Indicadores principales',[by_id[k] for k in ('core','pure_gold','brahma_ft')]),
+                  ('Bonus Andes Origen',[by_id[k] for k in ('andes_ccc','andes_tbd','andes_vol')]),
+                  ('Red Bull, H2OH! y convivencia',[by_id[k] for k in ('redbull','h2oh','convivencia')]))
         cards=(f'<h2 class="group-title">{title}</h2>'
-               +(f'<img class="group-reference" src="{picture(asset)}" alt="{title}">' if asset else '')
                +'<div class="group" style="--n:3">'
-               +cards_html(items,comparacion_mtd,fecha_comparacion)+'</div>' for title,items,asset in sections)
-        cards_height=1750
+               +cards_html(items,comparacion_mtd,fecha_comparacion)+'</div>' for title,items in sections)
+        cards_height=1700
     else:
         cards=('<div class="group" style="--n:3">'+cards_html(rows[:3],comparacion_mtd,fecha_comparacion)+'</div>',
                '<div class="group" style="--n:7">'+cards_html(rows[3:],comparacion_mtd,fecha_comparacion)+'</div>')
