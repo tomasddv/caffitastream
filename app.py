@@ -257,6 +257,7 @@ def cards_html(results,comparacion=None,fecha_referencia=None):
     return ''.join(out)
 
 STYLE='''<style>*{box-sizing:border-box;color:#000}body{font:14px Arial,sans-serif;color:#000;background:transparent;margin:0}
+.group-title{font-size:15px;line-height:1.25;margin:4px 0 10px;font-weight:700}
 .group{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;margin-bottom:18px}
 .card{background:white;border:1px solid #dae1e9;border-radius:10px;overflow:hidden;min-width:0}
 .img{height:95px;background:white;display:flex;align-items:center;justify-content:center;padding:7px}
@@ -599,8 +600,13 @@ with tab_general:
     elif valid_ok and not comparacion_mtd:
         st.info('VS mes anterior sin datos: '+comparacion_estado)
     if selected_ym==(2026,12):
-        cards=(('<div class="group" style="--n:3">'+cards_html(rows[start:start+3],comparacion_mtd,fecha_comparacion)+'</div>') for start in (0,3,6))
-        cards_height=1200
+        by_id={row['id']:row for row in rows}
+        sections=(('Indicadores principales',[by_id[k] for k in ('core','pure_gold','brahma_ft')]),
+                  ('Bonus Andes Origen',[by_id[k] for k in ('andes_ccc','andes_tbd','andes_vol')]),
+                  ('Red Bull, H2OH! y convivencia',[by_id[k] for k in ('redbull','h2oh','convivencia')]))
+        cards=(f'<h2 class="group-title">{title}</h2><div class="group" style="--n:3">'
+               +cards_html(items,comparacion_mtd,fecha_comparacion)+'</div>' for title,items in sections)
+        cards_height=1300
     else:
         cards=('<div class="group" style="--n:3">'+cards_html(rows[:3],comparacion_mtd,fecha_comparacion)+'</div>',
                '<div class="group" style="--n:7">'+cards_html(rows[3:],comparacion_mtd,fecha_comparacion)+'</div>')

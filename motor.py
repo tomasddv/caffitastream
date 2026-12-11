@@ -49,7 +49,7 @@ def set_runtime_profile(ym=None):
         OBJETIVOS.clear();OBJETIVOS.update({
             'core':331,'pure_gold':379,'brahma_ft':394,
             'andes_ccc':859,'andes_tbd':3119,'andes_vol':1027.0,
-            'convivencia':210,'redbull':360,'h2oh':405,
+            'redbull':360,'h2oh':405,'convivencia':210,
         })
         NOMBRES.update({
             'brahma_ft':'CCC BRAHMA FT','andes_ccc':'CCC ANDES ORIGEN',
