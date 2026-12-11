@@ -30,13 +30,13 @@ def set_runtime_profile(ym=None):
     """Ajusta nombres, objetivos visuales y reglas especiales por período."""
     global ACTIVE_PROFILE
     period=tuple(ym or ())
-    profile='2026-11' if period==(2026,11) else ('269' if len(period)==2 and period>=(2026,12) else 'default')
+    profile='2026-11' if period==(2026,11) else ('2026-12' if period==(2026,12) else ('269' if len(period)==2 and period>(2026,12) else 'default'))
     ACTIVE_PROFILE=profile
     set_copy_aliases({})
     OBJETIVOS.clear(); OBJETIVOS.update(DEFAULT_OBJETIVOS)
     NOMBRES.clear(); NOMBRES.update(DEFAULT_NOMBRES)
     PROMOTOR_LABELS.clear(); PROMOTOR_LABELS.update(DEFAULT_PROMOTOR_LABELS)
-    if profile in {'2026-11','269'}:
+    if profile in {'2026-11','2026-12','269'}:
         NOMBRES['core']='CCC 269'
         PROMOTOR_LABELS['core']='Ccc 269'
         NOMBRES['redbull']='CCC PEPSI BLACK'
@@ -45,6 +45,22 @@ def set_runtime_profile(ym=None):
         OBJETIVOS.update({'pure_gold':354,'mi':361,'cero':599,'latones':879,'core':323,'ung':10324,'h2oh':359,'redbull':345})
         NOMBRES['redbull']='CCC BLACK'
         PROMOTOR_LABELS['redbull']='Ccc Black'
+    if profile=='2026-12':
+        OBJETIVOS.clear();OBJETIVOS.update({
+            'core':331,'pure_gold':379,'brahma_ft':394,
+            'andes_ccc':859,'andes_tbd':3119,'andes_vol':1027.0,
+            'convivencia':210,'redbull':360,'h2oh':405,
+        })
+        NOMBRES.update({
+            'brahma_ft':'CCC BRAHMA FT','andes_ccc':'CCC ANDES ORIGEN',
+            'andes_tbd':'TBD ANDES ORIGEN','andes_vol':'VOLUMEN ANDES ORIGEN (hL)',
+            'convivencia':'CONV. PEPSI & BLACK','redbull':'CCC RED BULL',
+        })
+        PROMOTOR_LABELS.update({
+            'brahma_ft':'Ccc Brahma FT','andes_ccc':'Ccc Andes Origen',
+            'andes_tbd':'Tbd Andes Origen','andes_vol':'Volumen Andes (hL)',
+            'convivencia':'Conv. Pepsi & Black','redbull':'Ccc Red Bull',
+        })
     return profile
 PROMOTOR_ALIASES={
     'FEDERICO BISS':'Fede','MATIAS GARCIA':'Mati','SIRI MARTIN':'Martin','NICOLAS POCHETINO':'Nico',
@@ -336,6 +352,7 @@ def familias_por_componentes() -> dict[str,set[str]]:
         if sku in SKU_1890 or marca=='QUILMES 1890':grupos.add('1890')
         if 'STELLA ARTOIS PURE GOLD' in marca or 'PURE GOLD' in desc:grupos.add('pure_gold')
         if 'MICHELOB' in marca or 'MICHELOB' in desc:grupos.add('mi')
+        if 'BRAHMA' in marca+' '+desc and re.search(r'\bFT\b|FRESH TWIST|FRUIT TWIST',marca+' '+desc):grupos.add('brahma_ft')
         if marca in {'STELLA ARTOIS 0 0','QUILMES 0 0','CORONA CERO'} or re.search(r'\b0 0\b',desc):grupos.add('cero')
         if re.search(r'\b710 CC LATAS\b',calibre):grupos.add('latones')
         if marca=='H2OH' or 'H2OH' in desc:grupos.add('h2oh')
@@ -344,7 +361,7 @@ def familias_por_componentes() -> dict[str,set[str]]:
                 grupos.add('redbull')
         else:
             if 'RED BULL' in marca or 'RED BULL' in desc:grupos.add('redbull')
-        if ACTIVE_PROFILE in {'2026-11','269'}:
+        if ACTIVE_PROFILE in {'2026-11','2026-12','269'}:
             if sku in INNOVACIONES_269:grupos.add('core')
         else:
             if clasificar_innovacion(sku,row['descripcion'],row['marca'],row['calibre'],row['division']):grupos.add('core')
@@ -352,6 +369,102 @@ def familias_por_componentes() -> dict[str,set[str]]:
     for copia,original in COPIAS_AUTOMATICAS.items():
         if original in found:found[copia]=set(found[original])
     return found
+
+
+def componentes_foco_diciembre() -> dict[str, list[dict]]:
+    path=RAIZ/'combo_componentes.csv'
+    if not path.exists():return {}
+    catalogo=pd.read_csv(path,dtype=str,encoding='utf-8-sig').fillna('')
+    columnas={'codigo','articulo_componente','descripcion','marca','calibre','hl_por_combo'}
+    if not columnas.issubset(catalogo):raise ValueError('Catálogo incompleto para focos de diciembre')
+    resultado={}
+    for row in catalogo.to_dict('records'):
+        resultado.setdefault(row['codigo'].strip().lstrip('0'),[]).append(row)
+    for copia,original in COPIAS_AUTOMATICAS.items():
+        if original in resultado:resultado[copia]=resultado[original]
+    return resultado
+
+
+def es_andes(marca='',descripcion='') -> bool:
+    return bool(re.search(r'\bANDES\s+ORIGEN\b',canon(str(marca)+' '+str(descripcion))))
+
+
+def detalle_andes(x:pd.DataFrame, por_promotor:bool=False) -> pd.DataFrame:
+    dims=(['promotor'] if por_promotor else [])+['cliente','sku']
+    base=x.loc[x['cliente'].ne('')].copy()
+    neto=base.groupby(dims,as_index=False)['bultos'].sum()
+    neto=neto.loc[neto['bultos'].gt(0)]
+    atributos=base.drop_duplicates(dims)[dims+['marca','descripcion']]
+    neto=neto.merge(atributos,on=dims,how='left')
+    directos=neto.loc[~neto['sku'].str.match(r'^900\d{3}$') &
+                       neto.apply(lambda row:es_andes(row['marca'],row['descripcion']),axis=1),dims].copy()
+    catalogo=componentes_foco_diciembre()
+    combo_rows=[]
+    for row in neto.loc[neto['sku'].str.match(r'^900\d{3}$')].to_dict('records'):
+        for component in catalogo.get(row['sku'],[]):
+            if es_andes(component['marca'],component['descripcion']):
+                combo_rows.append({**{key:row[key] for key in dims if key!='sku'},'sku':component['articulo_componente']})
+    pares=pd.concat([directos,pd.DataFrame(combo_rows,columns=dims)],ignore_index=True)
+    return pares.drop_duplicates(dims).reset_index(drop=True)
+
+
+def convivencia_pepsi_black(x:pd.DataFrame, por_promotor:bool=False) -> pd.DataFrame:
+    dims=(['promotor'] if por_promotor else [])+['cliente']
+    base=x.loc[x['cliente'].ne('')].copy()
+    sku_dims=dims+['sku']
+    neto=base.groupby(sku_dims,as_index=False)['bultos'].sum()
+    neto=neto[neto['bultos'].gt(0)]
+    atributos=base.drop_duplicates(sku_dims)[sku_dims+['marca','descripcion','calibre']]
+    neto=neto.merge(atributos,on=sku_dims,how='left')
+    catalogo=componentes_foco_diciembre()
+    rows=[]
+    for row in neto.to_dict('records'):
+        components=catalogo.get(row['sku']) if re.fullmatch(r'900\d{3}',row['sku']) else None
+        for item in components or [row]:
+            name=canon(str(item.get('marca',''))+' '+str(item.get('descripcion','')))
+            if 'PEPSI' not in name:continue
+            caliber=canon(item.get('calibre',''))
+            text=caliber+' '+name
+            size='1500' if re.search(r'\b1500\b|\b1\s*5\s*L',text) else '2000' if re.search(r'\b2000\b|\b2\s*L',text) else None
+            if size is None:continue
+            black='BLACK' in name or item.get('articulo_componente',row['sku']) in {'13950','30789','30790','30791','30793'}
+            rows.append({**{key:row[key] for key in dims},'variante':('Black' if black else 'Regular')+' '+size})
+    pairs=pd.DataFrame(rows,columns=dims+['variante']).drop_duplicates()
+    if pairs.empty:return pd.DataFrame(columns=dims+['skus_convivientes'])
+    grouped=pairs.groupby(dims)['variante'].agg(set)
+    grouped=grouped[grouped.map(lambda values: {'Regular 1500','Regular 2000'}.issubset(values) or {'Black 1500','Black 2000'}.issubset(values))]
+    result=grouped.map(len).rename('skus_convivientes').reset_index()
+    return result
+
+
+def volumen_andes(volumen:pd.DataFrame|None, bultos:pd.DataFrame, por_promotor:bool=False):
+    if volumen is None:return None
+    vol=prepare(volumen)
+    dims=(['promotor'] if por_promotor else [])
+    direct=vol.loc[~vol['sku'].str.match(r'^900\d{3}$') &
+                   vol.apply(lambda row:es_andes(row['marca'],row['descripcion']),axis=1)].copy()
+    direct=direct.groupby(dims)['bultos'].sum() if dims else float(direct['bultos'].sum())
+    catalogo=componentes_foco_diciembre()
+    contributions=[]
+    for code,components in catalogo.items():
+        hl=0.0
+        for item in components:
+            if not es_andes(item['marca'],item['descripcion']):continue
+            value=pd.to_numeric(item['hl_por_combo'],errors='coerce')
+            if pd.notna(value):
+                hl+=float(value)
+            else:
+                text=canon(item['descripcion'])
+                pack=re.search(r'\b(\d+)\s*X\s*(\d+)\s*(\d+)\s*CC\b',text)
+                if pack:hl+=int(pack[1])*int(pack[2])*int(pack[3])/100000
+        if hl:
+            contributions.append((code,hl))
+    combo= bultos[bultos['sku'].isin({code for code,_ in contributions})].copy()
+    factors=dict(contributions)
+    combo['hl']=combo['bultos']*combo['sku'].map(factors)
+    if dims:
+        return direct.add(combo.groupby(dims)['hl'].sum(),fill_value=0)
+    return float(direct+combo['hl'].sum())
 
 
 def detalle_tbd_ung(x: pd.DataFrame, por_promotor:bool=False):
@@ -434,13 +547,13 @@ def detalle_innovaciones(x:pd.DataFrame, por_promotor:bool=False):
 def compradores_innovaciones_core(x:pd.DataFrame, por_promotor:bool=False) -> pd.DataFrame:
     """Compradores del foco Core vigente, con neteo por cliente y combo."""
     cols = (['promotor'] if por_promotor else []) + ['cliente']
-    if ACTIVE_PROFILE in {'2026-11','269'}:
+    if ACTIVE_PROFILE in {'2026-11','2026-12','269'}:
         venta=x.loc[x['sku'].isin(INNOVACIONES_269) & x['cliente'].ne(''), cols+['bultos']].groupby(cols,as_index=False)['bultos'].sum()
         directos=venta.loc[venta['bultos'].gt(0), cols].drop_duplicates()
     else:
         pares, _, _ = detalle_innovaciones(x, por_promotor=por_promotor)
         directos = pares[cols].drop_duplicates()
-    if ACTIVE_PROFILE in {'2026-11','269'}:
+    if ACTIVE_PROFILE in {'2026-11','2026-12','269'}:
         componentes=obtener_componentes_innovaciones()
         codigos = sorted({'900473','900488'} | {sku for sku, skus in componentes.items() if set(skus) & set(INNOVACIONES_269)} | {new for new,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
     else:
@@ -469,6 +582,11 @@ def mask_por_indicador(x):
     flags['latones']=ordinary & cal.str.contains(r'710\s*CC\s*LATAS',regex=True)
     flags['core']=ordinary & sku.isin(INNOVACIONES_269)
     flags['ung']=ordinary & unidad.eq('UNG')
+    flags['brahma_ft']=ordinary & (marca.str.contains(r'\bBRAHMA\b',regex=True) &
+        (marca.str.contains(r'\bFT\b|FRESH TWIST|FRUIT TWIST',regex=True) |
+         desc.str.contains(r'\bFT\b|FRESH TWIST|FRUIT TWIST',regex=True)))
+    for key in ('andes_ccc','andes_tbd','andes_vol','convivencia'):
+        flags[key]=pd.Series(False,index=x.index)
     # H2OH! directo: incluir sus variantes de escritura, conservar neteo de devoluciones.
     flags['h2oh']=ordinary & (marca.str.contains(r'H2OH|H2O!',regex=True)
                                | desc.str.contains(r'H2OH|H2O!',regex=True))
@@ -478,7 +596,7 @@ def mask_por_indicador(x):
         flags['redbull']=ordinary & (marca.eq('RED BULL')|desc.str.contains('RED BULL|RB ZERO',regex=True))
     familias_catalogo=familias_por_componentes()
     for k in flags:
-        if ACTIVE_PROFILE in {'2026-11','269'} and k=='core':
+        if ACTIVE_PROFILE in {'2026-11','2026-12','269'} and k=='core':
             componentes=obtener_componentes_innovaciones()
             combo_skus=({'900473','900488'} | {s for s, skus in componentes.items() if set(skus) & set(INNOVACIONES_269)} | {nuevo for nuevo,original in COPIAS_AUTOMATICAS.items() if original=='900473'})
         elif ACTIVE_PROFILE in {'2026-11','269'} and k=='redbull':
@@ -492,12 +610,17 @@ def mask_por_indicador(x):
         else:
             combo_skus=({s for s,v in COMBOS.items() if k in v}
                         | {s for s,v in familias_catalogo.items() if k in v})
+        if k=='brahma_ft':
+            combo_skus |= {code for code,rows in componentes_foco_diciembre().items()
+                           if any('BRAHMA' in canon(row['marca']+' '+row['descripcion']) and
+                                  re.search(r'\bFT\b|FRESH TWIST|FRUIT TWIST',canon(row['marca']+' '+row['descripcion']))
+                                  for row in rows)}
         if combo_skus:
             flags[k] = flags[k] | (is_combo & sku.isin(combo_skus))
     return flags,is_combo
 
 
-def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None, *, excluir_clientes:set[str]|None=None):
+def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None, *, excluir_clientes:set[str]|None=None, volumen:pd.DataFrame|None=None):
     """Calcula TODOS los KPI usando un único filtro de clientes excluidos.
 
     El DataFrame filtrado se reutiliza para detalle, promotores, ranking y TBD.
@@ -508,6 +631,14 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
         padron=padron.loc[~padron['cliente_codigo'].isin(excluir_clientes)].copy()
     if desde is not None: x=x.loc[x['fecha'].dt.date>=desde].copy()
     if hasta is not None: x=x.loc[x['fecha'].dt.date<=hasta].copy()
+    vol_filtrado=None
+    if volumen is not None:
+        vol_fechas=prepare(volumen)
+        keep=pd.Series(True,index=vol_fechas.index)
+        if excluir_clientes:keep &= ~vol_fechas['cliente'].isin(excluir_clientes)
+        if desde is not None:keep &= vol_fechas['fecha'].dt.date>=desde
+        if hasta is not None:keep &= vol_fechas['fecha'].dt.date<=hasta
+        vol_filtrado=volumen.loc[keep].copy()
     flags,is_combo=mask_por_indicador(x)
     padr=set(padron['cliente_codigo'])
     output=[];compradores_por_indicador={}
@@ -517,7 +648,7 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
         if k=='1890':mask=mask & x['cliente'].isin(padr)
         if k=='core':
             _, _, pendientes_core=detalle_innovaciones(x)
-            if ACTIVE_PROFILE in {'2026-11','269'}:
+            if ACTIVE_PROFILE in {'2026-11','2026-12','269'}:
                 pendientes_core=pendientes_core[pendientes_core['descripcion'].map(canon).str.contains(r'\b269\b',regex=True,na=False)]
             compradores=set(compradores_innovaciones_core(x)['cliente'])
             real=len(compradores)
@@ -525,6 +656,16 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
             pares_ung, combos_pendientes_ung=detalle_tbd_ung(x)
             real=int(len(pares_ung))
             compradores=set(pares_ung['cliente'])
+        elif k in {'andes_ccc','andes_tbd'}:
+            pares=detalle_andes(x)
+            compradores=set(pares['cliente'])
+            real=len(compradores) if k=='andes_ccc' else len(pares)
+        elif k=='andes_vol':
+            compradores=set()
+            real=volumen_andes(vol_filtrado,x)
+        elif k=='convivencia':
+            compradores=set(convivencia_pepsi_black(x)['cliente'])
+            real=len(compradores)
         else:
             venta=x.loc[mask,['cliente','bultos']]
             totales=venta.groupby('cliente',sort=False)['bultos'].sum()
@@ -535,17 +676,21 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
         ratio=real/goal if real is not None else None
         coverage=real/len(padr) if k=='1890' and real is not None else None
         if k=='core':
-            if ACTIVE_PROFILE in {'2026-11','269'}:
+            if ACTIVE_PROFILE in {'2026-11','2026-12','269'}:
                 estado=('CALCULADO · Quilmes y Brahma 269 cc (incluye combos reconocidos)' if pendientes_core.empty else 'PARCIAL · revisar combos 269')
             else:
                 estado=('PARCIAL · combos 900470 / 900473: CCC incluido; faltan SKU componentes' if (x['sku'].isin(('900470','900473')) & x['bultos'].gt(0)).any() else ('CALCULADO · Innovaciones 269 cc + Brahma FT' if pendientes_core.empty else 'PARCIAL · revisar combos de innovaciones'))
         elif k=='ung':estado=('PARCIAL · faltan SKU de '+str(len(combos_pendientes_ung))+' combos' if len(combos_pendientes_ung) else 'CALCULADO · cliente + SKU (incluye combos documentados)')
+        elif k in {'andes_ccc','andes_tbd'}:estado='CALCULADO · Andes Origen directo y combos con componentes confirmados'
+        elif k=='andes_vol':estado='CALCULADO · hL directos + volumen Andes de combos confirmados'
+        elif k=='convivencia':estado='CALCULADO · cliente con par 1,5 y 2 L regular o Black (2 o 4 SKU)'
         elif k=='1890':estado='CALCULADO · combos 1890 sin composición confirmada'
         else:estado='CALCULADO · mapeo de combos conocidos'
         output.append({'id':k,'nombre':NOMBRES[k],'objetivo':goal,'real':real,'alcance':ratio,'faltan':max(0,goal-real) if real is not None else None,'cobertura':coverage,'estado':estado})
-    detalle=padron.copy()
-    detalle['estado_1890']=detalle['cliente_codigo'].map(lambda c:'Compró' if c in compradores_por_indicador['1890'] else 'No compró')
     known=x.loc[flags['1890'] & x['cliente'].isin(padr)].groupby('cliente')['bultos'].sum()
+    compradores_1890=compradores_por_indicador.get('1890',set(known.index[known.gt(0)]))
+    detalle=padron.copy()
+    detalle['estado_1890']=detalle['cliente_codigo'].map(lambda c:'Compró' if c in compradores_1890 else 'No compró')
     detalle['bultos_neto_1890']=detalle['cliente_codigo'].map(known).fillna(0)
     combo_diagnostic=x.loc[is_combo & x['bultos'].ne(0),['sku','descripcion','cliente','bultos']].copy()
     combos_core=obtener_componentes_innovaciones()
@@ -564,7 +709,7 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
     return output,detalle,combo_group,x
 
 
-def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFrame|None=None):
+def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFrame|None=None, volumen:pd.DataFrame|None=None):
     flags,_=mask_por_indicador(x)
     if '1890' in indicadores and padron is None:
         raise ValueError('El indicador 1890 requiere el padrón P1/P4 para calcular por promotor.')
@@ -582,13 +727,21 @@ def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFram
         elif ind=='core':
             clientes_core=compradores_innovaciones_core(x,por_promotor=True)
             serie=clientes_core.groupby('promotor')['cliente'].nunique()
+        elif ind in {'andes_ccc','andes_tbd'}:
+            pares=detalle_andes(x,por_promotor=True)
+            serie=pares.groupby('promotor')['cliente'].nunique() if ind=='andes_ccc' else pares.groupby('promotor').size()
+        elif ind=='convivencia':
+            serie=convivencia_pepsi_black(x,por_promotor=True).groupby('promotor').size()
+        elif ind=='andes_vol':
+            serie=volumen_andes(volumen,x,por_promotor=True)
         else:
             mask=flags[ind] & x['cliente'].ne('')
             if ind=='1890':
                 mask=mask & x['cliente'].isin(padr)
             venta=x.loc[mask,['promotor','cliente','bultos']].groupby(['promotor','cliente'],as_index=False)['bultos'].sum()
             serie=venta.loc[venta['bultos'].gt(0)].groupby('promotor')['cliente'].nunique()
-        data[PROMOTOR_LABELS.get(ind,NOMBRES.get(ind,ind))]=data['Promotores'].map(serie).fillna(0).astype(int)
+        values=data['Promotores'].map(serie) if serie is not None else pd.Series(float('nan'),index=data.index)
+        data[PROMOTOR_LABELS.get(ind,NOMBRES.get(ind,ind))]=(values.fillna(0).round(1) if ind=='andes_vol' and serie is not None else values.fillna(0).astype(int) if serie is not None else values)
     # Totales deben conciliar con la primera solapa por unicidad global,
     # NO con suma simple de promotores (puede duplicar clientes reasignados).
     global_flags,_=mask_por_indicador(x)
@@ -599,12 +752,19 @@ def promotor_breakdown(x:pd.DataFrame, indicadores:list[str], padron:pd.DataFram
             valor=len(detalle_tbd_ung(x)[0])
         elif ind=='core':
             valor=compradores_innovaciones_core(x)['cliente'].nunique()
+        elif ind in {'andes_ccc','andes_tbd'}:
+            pares=detalle_andes(x)
+            valor=pares['cliente'].nunique() if ind=='andes_ccc' else len(pares)
+        elif ind=='convivencia':
+            valor=len(convivencia_pepsi_black(x))
+        elif ind=='andes_vol':
+            valor=volumen_andes(volumen,x)
         else:
             mask=global_flags[ind] & x['cliente'].ne('')
             if ind=='1890':mask=mask & x['cliente'].isin(padr)
             venta=x.loc[mask,['cliente','bultos']].groupby('cliente',sort=False)['bultos'].sum()
             valor=int(venta.gt(0).sum())
-        total[col]=int(valor)
+        total[col]=round(valor,1) if ind=='andes_vol' and valor is not None else int(valor) if valor is not None else None
     data=pd.concat([data,pd.DataFrame([total])],ignore_index=True)
     return data
 

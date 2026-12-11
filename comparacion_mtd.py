@@ -33,8 +33,8 @@ def variaciones(rows_actual:list[dict],rows_anterior:list[dict],*,provisional:bo
         if actual is None or anterior is None:
             result[k]={'actual':actual,'anterior':anterior,'delta':None,'delta_pct':None,'provisional':provisional}
         else:
-            diff=int(actual)-int(anterior)
-            result[k]={'actual':int(actual),'anterior':int(anterior),'delta':diff,
-                       'delta_pct':diff/int(anterior) if int(anterior)!=0 else None,
+            diff=actual-anterior
+            result[k]={'actual':actual,'anterior':anterior,'delta':diff,
+                       'delta_pct':diff/anterior if anterior!=0 else None,
                        'provisional':provisional}
     return result

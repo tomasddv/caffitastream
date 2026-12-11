@@ -85,7 +85,7 @@ def nombres_periodo(ym:tuple[int,int])->dict[str,str]:
     names=dict(NOMBRES)
     if ym==(2026,11):
         names.update(NOVIEMBRE_2026_NOMBRES)
-    elif ym>=(2026,12):
+    elif ym>(2026,12):
         names['redbull']='CCC PEPSI BLACK'
     return names
 
@@ -213,8 +213,9 @@ def picture(k):
     return 'data:image/png;base64,'+base64.b64encode(path.read_bytes()).decode('ascii') if path.exists() else ''
 
 
-def fnum(v):
+def fnum(v,decimals=0):
     if v is None:return '—'
+    if decimals or isinstance(v,float) and not v.is_integer():return f'{v:,.{max(decimals,1)}f}'.replace(',','X').replace('.',',').replace('X','.')
     return f'{v:,.0f}'.replace(',','.')
 
 
@@ -225,13 +226,14 @@ def vs_mes_html(k:str, comparacion:dict[str,dict]|None, fecha_referencia:date|No
     dato=comparacion[k]
     if dato.get('anterior') is None or dato.get('actual') is None:
         return '<div class="vs-mtd"><span>VS MES ANTERIOR · SIN DATOS</span></div>'
-    anterior=int(dato['anterior']);actual=int(dato['actual']);delta=int(dato['delta'])
-    delta_text=('+' if delta>0 else '')+fnum(delta)
+    anterior=dato['anterior'];actual=dato['actual'];delta=dato['delta']
+    decimals=1 if k=='andes_vol' else 0
+    delta_text=('+' if delta>0 else '')+fnum(delta,decimals)
     pct=('sin base %' if anterior==0 else '—') if dato['delta_pct'] is None else (
         ('+' if dato['delta_pct']>0 else '')+f"{dato['delta_pct']:.1%}".replace('.',','))
     advertencia=' · PROVISORIO' if dato.get('provisional') else ''
     return (f'<div class="vs-mtd"><span>VS {fecha_referencia:%d/%m/%Y}{advertencia}</span>'
-            f'<strong>Anterior {fnum(anterior)} · MTD {fnum(actual)}</strong>'
+            f'<strong>Anterior {fnum(anterior,decimals)} · MTD {fnum(actual,decimals)}</strong>'
             f'<strong>Δ {delta_text} ({pct})</strong></div>')
 
 
@@ -243,9 +245,11 @@ def cards_html(results,comparacion=None,fecha_referencia=None):
         color='#b91c1c' if d['alcance'] is None or d['alcance']<0.8 else '#0f766e'
         progress=min(100,max(0,(d['alcance'] or 0)*100))
         cells=''.join(f'<div class="line"><span>{html.escape(label)}</span><strong class="{css}">{html.escape(str(value))}</strong></div>' for label,value,css in [
-            ('Objetivo',fnum(d['objetivo']),''),('Real',fnum(d['real']),''),
-            ('Alcance',pct,'attention'),('Faltan',fnum(d['faltan']),''),('Cobertura',cov,'')])
-        out.append(f'''<article class="card"><div class="img"><img src="{picture(d['id'])}" alt="{html.escape(d['nombre'])}"/></div>
+            ('Objetivo',fnum(d['objetivo'],1 if d['id']=='andes_vol' else 0),''),('Real',fnum(d['real'],1 if d['id']=='andes_vol' else 0),''),
+            ('Alcance',pct,'attention'),('Faltan',fnum(d['faltan'],1 if d['id']=='andes_vol' else 0),''),('Cobertura',cov,'')])
+        image=picture(d['id'])
+        media=f'<div class="img"><img src="{image}" alt="{html.escape(d["nombre"])}"/></div>' if image else '<div class="img"></div>'
+        out.append(f'''<article class="card">{media}
         <div class="heading">{html.escape(d['nombre'])}</div><div class="stats">{cells}
         <div class="bar"><div style="width:{progress:.1f}%;background:{color}"></div></div>
         {vs_mes_html(d['id'],comparacion,fecha_referencia)}
@@ -271,13 +275,15 @@ def promotor_table_html(df: pd.DataFrame):
     color_map={
         'Ccc H2oh':'#6eb6ff','Ccc Red bull':'#9db2ff','Ccc Black':'#9db2ff','Ccc Stella Pure Gold':'#87d59d',
         'Ccc Michelob':'#2f8fef','Ccc 0.0':'#f0b4bd','Ccc Innovaciones Core':'#90d7a3','Ccc 269':'#90d7a3',
-        'Ccc 1890 P1/P4':'#f3c66d','Ccc Latones':'#ffd166','Ccc Cervezas':'#c7d2fe','Tbd Ung':'#b7a6ff'
+        'Ccc 1890 P1/P4':'#f3c66d','Ccc Latones':'#ffd166','Ccc Cervezas':'#c7d2fe','Tbd Ung':'#b7a6ff',
+        'Ccc Brahma FT':'#f7aa85','Ccc Andes Origen':'#eeb667','Tbd Andes Origen':'#efcf8d',
+        'Volumen Andes (hL)':'#d29b50','Conv. Pepsi & Black':'#83c7d8','Ccc Red Bull':'#9db2ff'
     }
     cols=list(df.columns)
     metric_cols=cols[1:]
     # Cada encabezado usa exactamente el PNG de la primera solapa.
     by_label={nombre:codigo for codigo,nombre in PROMOTOR_LABELS.items()}
-    max_by_col={c:max(1,int(df.iloc[:-1][c].max()) if len(df)>1 else 1) for c in metric_cols}
+    max_by_col={c:max(1,float(df.iloc[:-1][c].max()) if len(df)>1 else 1) for c in metric_cols}
     header_cells=[]
     for c in cols:
         codigo=by_label.get(c)
@@ -293,11 +299,12 @@ def promotor_table_html(df: pd.DataFrame):
         is_total=str(row['Promotores']).lower()=='totales'
         tds=[f"<td class='name{' total' if is_total else ''}'>{html.escape(str(row['Promotores']))}</td>"]
         for c in metric_cols:
-            v=int(row[c])
+            v=float(row[c])
             w=(v/max_by_col[c])*100 if max_by_col[c] else 0
             bar=color_map.get(c,'#cbd5e1')
             cls='metric total' if is_total else 'metric'
-            tds.append(f"<td class='{cls}'><div class='cellbar'><div class='fill' style='width:{w:.1f}%;background:{bar}'></div><span>{v}</span></div></td>")
+            shown=f'{v:.1f}'.replace('.',',') if c==PROMOTOR_LABELS.get('andes_vol') else f'{v:.0f}'
+            tds.append(f"<td class='{cls}'><div class='cellbar'><div class='fill' style='width:{w:.1f}%;background:{bar}'></div><span>{shown}</span></div></td>")
         body.append('<tr>'+''.join(tds)+'</tr>')
     style='''<style>
     *{box-sizing:border-box;color:#000!important}
@@ -421,7 +428,7 @@ try:
             error_referencia_copias=str(exc)
     elif selected_ym==current_ym:
         error_referencia_copias='No está disponible el archivo ventadiaria del mes anterior en Drive.'
-    rows,detail,combos,xf=compute_sales(bultos,padron_activo,desde,hasta,excluir_clientes=excluidos_people)
+    rows,detail,combos,xf=compute_sales(bultos,padron_activo,desde,hasta,excluir_clientes=excluidos_people,volumen=vol)
     rows=armonizar_rows_periodo(rows,selected_ym,len(padron_activo))
     detail=enriquecer_padron_1890(detail,reporte_clientes)
     valid_ok=True
@@ -429,7 +436,7 @@ try:
 except Exception as e:
     st.error('No pude calcular los indicadores de '+fm.periodo_nombre(selected_ym)+': '+str(e))
     st.info('La vista del otro mes puede seguir funcionando. Se requiere REPORTE DE CLIENTES para excluir CLIE PEOPLE.')
-    rows=[{'id':k,'nombre':name,'objetivo':OBJETIVOS[k],'real':None,'alcance':None,'faltan':None,'cobertura':None,'estado':'SIN DATOS DE DRIVE'} for k,name in NOMBRES.items()]
+    rows=[{'id':k,'nombre':NOMBRES[k],'objetivo':goal,'real':None,'alcance':None,'faltan':None,'cobertura':None,'estado':'SIN DATOS DE DRIVE'} for k,goal in OBJETIVOS.items()]
     rows=armonizar_rows_periodo(rows,selected_ym,len(padron))
     detail=None; combos=None; valid_ok=False; xf=None; ultimo=None; reporte_ok=False; reporte_error=""
     excluidos_people=set(); excluidos_p1p4=0; padron_activo=padron; cierre_parcial=False
@@ -446,21 +453,21 @@ if valid_ok:
         # La pantalla puede estar filtrada a un rango parcial; el VS siempre empieza el día 1.
         if desde>inicio_mtd:
             mtd_rows,_,_,_=compute_sales(bultos,padron_activo,inicio_mtd,hasta,
-                                         excluir_clientes=excluidos_people)
+                                         excluir_clientes=excluidos_people,volumen=vol)
         else:
             mtd_rows=rows
         ym_referencia=cm.mes_previo(selected_ym)
         inicio_ref,fin_ref=cm.rango_referencia(selected_ym,hasta)
         referencia_fuentes=fuentes.get(ym_referencia)
         if referencia_fuentes and referencia_fuentes.get('volumen'):
-            _,ref_bultos,ref_provisional=load_month(
+            ref_vol,ref_bultos,ref_provisional=load_month(
                 ym_referencia,referencia_fuentes.get('volumen'),referencia_fuentes.get('bultos'),current_ym)
             ref_padron=cargar_padron_periodo(ym_referencia)
             ref_padron=filtrar_padron_people(ref_padron,excluidos_people)
             # Deliberadamente NO cambiar set_runtime_profile: Pepsi Black y CCC 269
             # deben contrastarse con las mismas familias en el mes anterior.
             ref_rows,_,_,_=compute_sales(ref_bultos,ref_padron,inicio_ref,fin_ref,
-                                         excluir_clientes=excluidos_people)
+                                         excluir_clientes=excluidos_people,volumen=ref_vol)
             comparacion_mtd=cm.variaciones(mtd_rows,ref_rows,provisional=ref_provisional)
             fecha_comparacion=fin_ref
             comparacion_provisional=ref_provisional
@@ -591,9 +598,16 @@ with tab_general:
         st.warning('VS mes anterior **provisorio**: no existe `ventadiaria bultos octubre.txt` en Drive. La referencia usa ventas por volumen y puede diferir del cierre auditado.')
     elif valid_ok and not comparacion_mtd:
         st.info('VS mes anterior sin datos: '+comparacion_estado)
-    components.html(STYLE+'<div class="group" style="--n:3">'+cards_html(rows[:3],comparacion_mtd,fecha_comparacion)+'</div><div class="group" style="--n:7">'+cards_html(rows[3:],comparacion_mtd,fecha_comparacion)+'</div>',height=805,scrolling=True)
+    if selected_ym==(2026,12):
+        cards=(('<div class="group" style="--n:3">'+cards_html(rows[start:start+3],comparacion_mtd,fecha_comparacion)+'</div>') for start in (0,3,6))
+        cards_height=1200
+    else:
+        cards=('<div class="group" style="--n:3">'+cards_html(rows[:3],comparacion_mtd,fecha_comparacion)+'</div>',
+               '<div class="group" style="--n:7">'+cards_html(rows[3:],comparacion_mtd,fecha_comparacion)+'</div>')
+        cards_height=805
+    components.html(STYLE+''.join(cards),height=cards_height,scrolling=True)
     if valid_ok:
-        st.caption(f'Exclusión automática: {len(excluidos_people)} clientes CLIE PEOPLE fuera de TODOS los indicadores; {excluidos_p1p4} pertenecían al padrón P1/P4. Objetivos comerciales sin modificar.')
+        st.caption(f'Exclusión automática: {len(excluidos_people)} clientes CLIE PEOPLE fuera de TODOS los indicadores; {excluidos_p1p4} pertenecían al padrón P1/P4. Objetivos comerciales del período seleccionado.')
         summary=pd.DataFrame(rows)
         st.caption(f'Período: **{fm.periodo_nombre(selected_ym)}** · Selección: **{desde:%d/%m/%Y} al {hasta:%d/%m/%Y}** · {len(xf):,} registros evaluados'.replace(',','.'))
         st.subheader('Seguimiento y detalle')
@@ -605,9 +619,9 @@ with tab_general:
         for idx,row in summary.iterrows():
             dato=comparacion_mtd.get(row['id'])
             if dato and dato['actual'] is not None and dato['anterior'] is not None:
-                resumen_vista.at[idx,'MTD hasta corte']=int(dato['actual'])
-                resumen_vista.at[idx,'Mes anterior mismo día']=int(dato['anterior'])
-                resumen_vista.at[idx,'Variación vs mes anterior']=int(dato['delta'])
+                resumen_vista.at[idx,'MTD hasta corte']=dato['actual']
+                resumen_vista.at[idx,'Mes anterior mismo día']=dato['anterior']
+                resumen_vista.at[idx,'Variación vs mes anterior']=dato['delta']
                 resumen_vista.at[idx,'Variación %']=(f"{dato['delta_pct']:+.1%}".replace('.',',')
                     if dato['delta_pct'] is not None else 'Sin base')
         for campo in ['alcance','cobertura']:
@@ -617,7 +631,7 @@ with tab_general:
 
         # Conciliación comprobable por comprador: la tabla usa exactamente las
         # mismas máscaras y netos que el motor general, sin otros KPI ni nuevas solapas.
-        with st.expander('🔎 Auditoría CCC BLACK y H2OH! · clientes, SKU y combos'):
+        with st.expander('Auditoría CCC Red Bull y H2OH! · clientes, SKU y combos' if selected_ym==(2026,12) else 'Auditoría CCC BLACK y H2OH! · clientes, SKU y combos'):
             st.caption('Mismo rango que los KPI generales. CLIE PEOPLE excluidos. Un cliente suma 1 si su volumen neto de la familia es positivo; devoluciones incluidas. Los combos aparecen por código, y las copias heredan la familia del original confirmado.')
             nombre_negro=nombres_periodo(selected_ym)['redbull']
             indicador_auditar=st.selectbox('Indicador', [nombre_negro,'CCC H2OH!'],key='auditoria_ccc_categoria')
@@ -775,18 +789,20 @@ with tab_general:
     else:
         st.caption('Los objetivos se muestran aun cuando Google Drive no esté disponible.')
 
-INDICADORES_PROMOTORES=['h2oh','redbull','pure_gold','mi','cero','core','1890','latones','cervezas','ung']
+INDICADORES_PROMOTORES=list(OBJETIVOS)
 
 with tab_promotor:
     st.subheader('CCC y TBD por promotor')
-    st.caption('Los 10 KPI sin CLIE PEOPLE · CCC = clientes únicos con compra · TBD UNG = pares cliente–SKU únicos. Ventas y clasificación desde Google Drive.')
+    st.caption('Indicadores sin CLIE PEOPLE · CCC = clientes únicos con compra · TBD = pares cliente–SKU únicos · Volumen en hL. Ventas desde Google Drive.')
     if valid_ok:
-        matriz=promotor_breakdown(xf, INDICADORES_PROMOTORES, padron_activo)
+        vol_preparado=prepare(vol)
+        vol_visible=vol.loc[vol_preparado['fecha'].dt.date.between(desde,hasta) & ~vol_preparado['cliente'].isin(excluidos_people)].copy()
+        matriz=promotor_breakdown(xf, INDICADORES_PROMOTORES, padron_activo, volumen=vol_visible)
         altura=max(440,min(990,140+34*(len(matriz)+1)))
         components.html(promotor_table_html(matriz), height=altura, scrolling=True)
         with st.expander('Ver tabla accesible y descargar CSV'):
             st.dataframe(matriz,use_container_width=True,hide_index=True)
-        st.download_button('Descargar los 10 KPI por promotor',matriz.to_csv(index=False).encode('utf-8-sig'),file_name='ddv_10_indicadores_por_promotor.csv',mime='text/csv',key='csv_10_promotores')
+        st.download_button('Descargar KPI por promotor',matriz.to_csv(index=False).encode('utf-8-sig'),file_name='ddv_indicadores_por_promotor.csv',mime='text/csv',key='csv_10_promotores')
         st.caption('La fila Totales representa los clientes y SKU únicos de toda la distribuidora (coincide con los indicadores generales). Si un cliente compra con varios promotores, la suma de filas puede ser mayor. Los combos sin composición SKU confirmada no se suman al TBD.')
     else:
         st.info('Sin datos de Drive no se puede construir la vista por promotor.')
@@ -806,7 +822,7 @@ with tab_ranking:
             st.dataframe(seleccion,use_container_width=True,hide_index=True,column_config={
                 'Posición':st.column_config.NumberColumn('Puesto',format='%d'),
                 'Promotores':st.column_config.TextColumn('Promotor'),
-                'Resultado':st.column_config.ProgressColumn('Resultado',min_value=0,max_value=max(1,int(seleccion['Resultado'].max())),format='%d'),
+                'Resultado':st.column_config.ProgressColumn('Resultado',min_value=0,max_value=max(1,float(seleccion['Resultado'].max())),format='%.1f' if indicador_rank=='andes_vol' else '%d'),
             })
             st.download_button('Descargar ranking CSV',seleccion.to_csv(index=False).encode('utf-8-sig'),file_name=f'ddv_ranking_{indicador_rank}.csv',mime='text/csv',key='csv_ranking')
         else:

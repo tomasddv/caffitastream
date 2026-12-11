@@ -10,14 +10,14 @@ def sales():
         'calibre':['']*6,'division':['']*6,'unidad':['UNG']*6})
 
 
-def test_december_counts_black_not_red_bull_including_combos():
+def test_december_counts_red_bull_separately_from_black():
     try:
         motor.set_runtime_profile((2026,12))
         flags,_=motor.mask_por_indicador(sales())
-        assert flags['redbull'].tolist()==[True,False,True,False,False,True]
-        assert motor.NOMBRES['redbull']=='CCC PEPSI BLACK'
-        assert motor.PROMOTOR_LABELS['redbull']=='Ccc Pepsi Black'
-        assert motor.OBJETIVOS['redbull']==270
+        assert flags['redbull'].tolist()==[False,True,False,True,False,False]
+        assert motor.NOMBRES['redbull']=='CCC RED BULL'
+        assert motor.PROMOTOR_LABELS['redbull']=='Ccc Red Bull'
+        assert motor.OBJETIVOS['redbull']==360
     finally:
         motor.set_runtime_profile()
 
