@@ -55,19 +55,19 @@ def test_december_goals_and_andes_volume_from_both_sources():
     padron=pd.DataFrame({"cliente_codigo":["1","2"]})
     try:
         motor.set_runtime_profile((2026,12))
-        assert motor.OBJETIVOS=={'core':331,'pure_gold':379,'brahma_ft':394,'andes_ccc':859,
+        assert motor.OBJETIVOS=={'cervezas':2277,'core':331,'pure_gold':379,'brahma_ft':394,'andes_ccc':859,
                                  'andes_tbd':3119,'andes_vol':1027.0,'convivencia':210,
                                  'redbull':360,'h2oh':405}
         rows,_,_,x=motor.compute_sales(bultos,padron,date(2026,12,1),date(2026,12,11),volumen=volumen)
         by_id={row['id']:row for row in rows}
-        assert len(rows)==9
+        assert len(rows)==10
         assert by_id['andes_ccc']['real']==2
         assert by_id['andes_tbd']['real']==2
-        assert abs(by_id['andes_vol']['real']-(0.2272+3*0.1136))<1e-9
+        assert abs(by_id['andes_vol']['real']-(0.2272+3*0.0284))<1e-9
         assert by_id['andes_vol']['objetivo']==1027.0
         assert by_id['convivencia']['objetivo']==210
         prepared_volume=motor.promotor_breakdown(x,['andes_ccc','andes_tbd','andes_vol'],padron,volumen=volumen)
-        assert prepared_volume.loc[prepared_volume['Promotores'].eq('Totales'),'Volumen Andes (hL)'].iloc[0]==0.6
+        assert prepared_volume.loc[prepared_volume['Promotores'].eq('Totales'),'Volumen Andes (hL)'].iloc[0]==0.3
     finally:
         motor.set_runtime_profile()
 
@@ -87,3 +87,30 @@ def test_december_brahma_ft_and_red_bull_with_confirmed_combos():
         assert flags['redbull'].tolist()==[False,False,True,True,False]
     finally:
         motor.set_runtime_profile()
+
+
+def test_andes_confirmed_latones_copies_are_included_once_per_sku():
+    x=pd.DataFrame([
+        sale('1','900485','COMBO LATONES','','',2),
+        sale('1','900486','COMBO LATONES','','',1),
+        sale('2','900486','COMBO LATONES','','',1),
+    ])
+    pairs=motor.detalle_andes(x)
+    assert set(map(tuple,pairs[['cliente','sku']].to_numpy()))=={('1','31206'),('2','31206')}
+
+
+def test_andes_unknown_combo_quantity_never_assumes_whole_case():
+    raw=pd.DataFrame([{'Cod. Cliente':'1','Código':'31206','Descripción.2':'ANDES ORIGEN RUBIA',
+        'Descripción.3':'ANDES ORIGEN RUBIA','Descripción.4':'710 CC LATAS','Descripción.5':'CERVEZAS',
+        'Descripción.8':'CERVEZAS CMQ','Cantidades Totales':'1','Descripción Período':'10-dic-26'}])
+    x=pd.DataFrame([sale('1','900512','COPIA COMBO LATONES','','',1)])
+    assert motor.volumen_andes(raw,x) is None
+    assert motor.volumen_andes(raw,x,por_promotor=True) is None
+
+
+def test_andes_four_units_are_not_a_sixteen_unit_case():
+    raw=pd.DataFrame([{'Cod. Cliente':'1','Código':'31206','Descripción.2':'ANDES ORIGEN RUBIA',
+        'Descripción.3':'ANDES ORIGEN RUBIA','Descripción.4':'710 CC LATAS','Descripción.5':'CERVEZAS',
+        'Descripción.8':'CERVEZAS CMQ','Cantidades Totales':'1','Descripción Período':'10-dic-26'}])
+    x=pd.DataFrame([sale('1','900485','COMBO LATONES','','',1)])
+    assert abs(motor.volumen_andes(raw,x)-1.0284)<1e-9

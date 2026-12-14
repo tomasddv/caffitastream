@@ -221,7 +221,7 @@ DECEMBER_PICTURES={
 
 
 def fnum(v,decimals=0):
-    if v is None:return '—'
+    if v is None or isinstance(v,float) and v!=v:return '—'
     if decimals or isinstance(v,float) and not v.is_integer():return f'{v:,.{max(decimals,1)}f}'.replace(',','X').replace('.',',').replace('X','.')
     return f'{v:,.0f}'.replace(',','.')
 
@@ -314,6 +314,9 @@ def promotor_table_html(df: pd.DataFrame):
         is_total=str(row['Promotores']).lower()=='totales'
         tds=[f"<td class='name{' total' if is_total else ''}'>{html.escape(str(row['Promotores']))}</td>"]
         for c in metric_cols:
+            if pd.isna(row[c]):
+                tds.append("<td class='metric'><span>Sin datos</span></td>")
+                continue
             v=float(row[c])
             w=(v/max_by_col[c])*100 if max_by_col[c] else 0
             bar=color_map.get(c,'#cbd5e1')
@@ -615,11 +618,11 @@ with tab_general:
         st.info('VS mes anterior sin datos: '+comparacion_estado)
     if selected_ym==(2026,12):
         by_id={row['id']:row for row in rows}
-        sections=(('Indicadores principales',[by_id[k] for k in ('core','pure_gold','brahma_ft')]),
+        sections=(('Indicadores principales',[by_id[k] for k in ('cervezas','core','pure_gold','brahma_ft')]),
                   ('Bonus Andes Origen',[by_id[k] for k in ('andes_ccc','andes_tbd','andes_vol')]),
                   ('Red Bull, H2OH! y convivencia',[by_id[k] for k in ('redbull','h2oh','convivencia')]))
         cards=(f'<h2 class="group-title">{title}</h2>'
-               +'<div class="group" style="--n:3">'
+               +f'<div class="group" style="--n:{len(items)}">'
                +cards_html(items,comparacion_mtd,fecha_comparacion)+'</div>' for title,items in sections)
         cards_height=1700
     else:
@@ -631,6 +634,20 @@ with tab_general:
         st.caption(f'Exclusión automática: {len(excluidos_people)} clientes CLIE PEOPLE fuera de TODOS los indicadores; {excluidos_p1p4} pertenecían al padrón P1/P4. Objetivos comerciales del período seleccionado.')
         summary=pd.DataFrame(rows)
         st.caption(f'Período: **{fm.periodo_nombre(selected_ym)}** · Selección: **{desde:%d/%m/%Y} al {hasta:%d/%m/%Y}** · {len(xf):,} registros evaluados'.replace(',','.'))
+        if selected_ym==(2026,12):
+            if by_id['andes_vol']['real'] is None:
+                st.warning('Volumen Andes pendiente de validar: hay combos vendidos sin cantidades o HL del componente Andes. No se asume un bulto por SKU.')
+            with st.expander('Auditoria de clientes y SKU Andes Origen'):
+                andes_pairs=_ddv_motor.detalle_andes(xf)
+                customer_names=reporte_clientes[['cliente_codigo','razon_social_reporte']].rename(
+                    columns={'cliente_codigo':'cliente','razon_social_reporte':'Cliente'})
+                andes_audit=andes_pairs.merge(customer_names,on='cliente',how='left',validate='many_to_one').rename(
+                    columns={'cliente':'Codigo cliente','sku':'SKU Andes'})
+                st.caption('CCC: clientes unicos. TBD: combinaciones unicas de cliente y SKU Andes con compra neta positiva. Incluye componentes confirmados de combos.')
+                st.dataframe(andes_audit,use_container_width=True,hide_index=True)
+                st.download_button('Descargar clientes y SKU Andes',
+                    data=andes_audit.to_csv(index=False,sep=';').encode('utf-8-sig'),
+                    file_name=f'auditoria_andes_{hasta:%Y%m%d}.csv',mime='text/csv')
         st.subheader('Seguimiento y detalle')
         resumen_vista=summary[['nombre','objetivo','real','alcance','faltan','cobertura','estado']].copy()
         resumen_vista['MTD hasta corte']=None
@@ -836,6 +853,7 @@ with tab_ranking:
         col_indicador=PROMOTOR_LABELS.get(indicador_rank,NOMBRES.get(indicador_rank,indicador_rank))
         seleccion=matriz[['Promotores',col_indicador]].copy() if 'matriz' in locals() else promotor_breakdown(xf,[indicador_rank],padron_activo)
         seleccion=seleccion.loc[~seleccion['Promotores'].isin(['Totales','Sin promotor'])].copy()
+        seleccion=seleccion.dropna(subset=[col_indicador])
         seleccion=seleccion.sort_values([col_indicador,'Promotores'],ascending=[False,True],kind='stable').reset_index(drop=True)
         seleccion.insert(0,'Posición',seleccion[col_indicador].rank(method='min',ascending=False).astype(int))
         seleccion=seleccion.rename(columns={col_indicador:'Resultado'})

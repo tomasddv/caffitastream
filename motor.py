@@ -47,16 +47,19 @@ def set_runtime_profile(ym=None):
         PROMOTOR_LABELS['redbull']='Ccc Black'
     if profile=='2026-12':
         OBJETIVOS.clear();OBJETIVOS.update({
+            'cervezas':2277,
             'core':331,'pure_gold':379,'brahma_ft':394,
             'andes_ccc':859,'andes_tbd':3119,'andes_vol':1027.0,
             'redbull':360,'h2oh':405,'convivencia':210,
         })
         NOMBRES.update({
+            'cervezas':'CCC TOTAL CZA',
             'brahma_ft':'CCC BRAHMA FT','andes_ccc':'CCC ANDES ORIGEN',
             'andes_tbd':'TBD ANDES ORIGEN','andes_vol':'VOLUMEN ANDES ORIGEN (hL)',
             'convivencia':'CONV. PEPSI & BLACK','redbull':'CCC RED BULL',
         })
         PROMOTOR_LABELS.update({
+            'cervezas':'Ccc Total CZA',
             'brahma_ft':'Ccc Brahma FT','andes_ccc':'Ccc Andes Origen',
             'andes_tbd':'Tbd Andes Origen','andes_vol':'Volumen Andes (hL)',
             'convivencia':'Conv. Pepsi & Black','redbull':'Ccc Red Bull',
@@ -446,6 +449,7 @@ def volumen_andes(volumen:pd.DataFrame|None, bultos:pd.DataFrame, por_promotor:b
     direct=direct.groupby(dims)['bultos'].sum() if dims else float(direct['bultos'].sum())
     catalogo=componentes_foco_diciembre()
     contributions=[]
+    activos=bultos.groupby('sku')['bultos'].sum()
     for code,components in catalogo.items():
         hl=0.0
         for item in components:
@@ -453,10 +457,9 @@ def volumen_andes(volumen:pd.DataFrame|None, bultos:pd.DataFrame, por_promotor:b
             value=pd.to_numeric(item['hl_por_combo'],errors='coerce')
             if pd.notna(value):
                 hl+=float(value)
-            else:
-                text=canon(item['descripcion'])
-                pack=re.search(r'\b(\d+)\s*X\s*(\d+)\s*(\d+)\s*CC\b',text)
-                if pack:hl+=int(pack[1])*int(pack[2])*int(pack[3])/100000
+            elif activos.get(code,0)!=0:
+                # El envase identifica el SKU, no la cantidad que lleva el combo.
+                return None
         if hl:
             contributions.append((code,hl))
     combo= bultos[bultos['sku'].isin({code for code,_ in contributions})].copy()
@@ -682,7 +685,8 @@ def compute_sales(bultos:pd.DataFrame,padron:pd.DataFrame,desde=None,hasta=None,
                 estado=('PARCIAL · combos 900470 / 900473: CCC incluido; faltan SKU componentes' if (x['sku'].isin(('900470','900473')) & x['bultos'].gt(0)).any() else ('CALCULADO · Innovaciones 269 cc + Brahma FT' if pendientes_core.empty else 'PARCIAL · revisar combos de innovaciones'))
         elif k=='ung':estado=('PARCIAL · faltan SKU de '+str(len(combos_pendientes_ung))+' combos' if len(combos_pendientes_ung) else 'CALCULADO · cliente + SKU (incluye combos documentados)')
         elif k in {'andes_ccc','andes_tbd'}:estado='CALCULADO · Andes Origen directo y combos con componentes confirmados'
-        elif k=='andes_vol':estado='CALCULADO · hL directos + volumen Andes de combos confirmados'
+        elif k=='andes_vol':estado=('PARCIAL · faltan cantidades/HL Andes de combos vendidos' if real is None
+                                   else 'CALCULADO · hL directos + volumen Andes de combos confirmados')
         elif k=='convivencia':estado='CALCULADO · cliente con par 1,5 y 2 L regular o Black (2 o 4 SKU)'
         elif k=='1890':estado='CALCULADO · combos 1890 sin composición confirmada'
         else:estado='CALCULADO · mapeo de combos conocidos'
