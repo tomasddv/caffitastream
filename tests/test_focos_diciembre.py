@@ -104,8 +104,9 @@ def test_andes_unknown_combo_quantity_never_assumes_whole_case():
         'Descripción.3':'ANDES ORIGEN RUBIA','Descripción.4':'710 CC LATAS','Descripción.5':'CERVEZAS',
         'Descripción.8':'CERVEZAS CMQ','Cantidades Totales':'1','Descripción Período':'10-dic-26'}])
     x=pd.DataFrame([sale('1','900512','COPIA COMBO LATONES','','',1)])
-    assert motor.volumen_andes(raw,x) is None
-    assert motor.volumen_andes(raw,x,por_promotor=True) is None
+    assert motor.volumen_andes(raw,x) == 1
+    assert motor.volumen_andes(raw,x,por_promotor=True).sum() == 1
+    assert motor.factores_volumen_andes(x)[1] == ['900512']
 
 
 def test_andes_four_units_are_not_a_sixteen_unit_case():

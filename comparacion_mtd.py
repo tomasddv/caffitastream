@@ -26,15 +26,17 @@ def variaciones(rows_actual:list[dict],rows_anterior:list[dict],*,provisional:bo
 
     Si el mes anterior es 0, la variación porcentual no tiene denominador y se deja None.
     """
-    prior={r['id']:r.get('real') for r in rows_anterior}
+    prior_rows={r['id']:r for r in rows_anterior}
+    prior={k:r.get('real') for k,r in prior_rows.items()}
     result={}
     for row in rows_actual:
         k=row['id'];actual=row.get('real');anterior=prior.get(k)
+        row_provisional=provisional or bool(row.get('parcial')) or bool(prior_rows.get(k,{}).get('parcial'))
         if actual is None or anterior is None:
-            result[k]={'actual':actual,'anterior':anterior,'delta':None,'delta_pct':None,'provisional':provisional}
+            result[k]={'actual':actual,'anterior':anterior,'delta':None,'delta_pct':None,'provisional':row_provisional}
         else:
             diff=actual-anterior
             result[k]={'actual':actual,'anterior':anterior,'delta':diff,
                        'delta_pct':diff/anterior if anterior!=0 else None,
-                       'provisional':provisional}
+                       'provisional':row_provisional}
     return result

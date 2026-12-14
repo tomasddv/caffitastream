@@ -7,6 +7,14 @@ import comparacion_mtd as cm
 import motor
 
 
+def test_partial_volume_is_labeled_provisional_without_hiding_validated_value():
+    result=cm.variaciones([{'id':'andes_vol','real':310,'parcial':True}],
+                         [{'id':'andes_vol','real':300}])
+    assert result['andes_vol']['actual']==310
+    assert result['andes_vol']['delta']==10
+    assert result['andes_vol']['provisional'] is True
+
+
 def test_misma_fecha_noviembre_octubre():
     assert cm.rango_referencia((2026,11),date(2026,11,12))==(date(2026,10,1),date(2026,10,12))
 

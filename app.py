@@ -252,7 +252,7 @@ def cards_html(results,comparacion=None,fecha_referencia=None):
         color='#b91c1c' if d['alcance'] is None or d['alcance']<0.8 else '#0f766e'
         progress=min(100,max(0,(d['alcance'] or 0)*100))
         cells=''.join(f'<div class="line"><span>{html.escape(label)}</span><strong class="{css}">{html.escape(str(value))}</strong></div>' for label,value,css in [
-            ('Objetivo',fnum(d['objetivo'],1 if d['id']=='andes_vol' else 0),''),('Real',fnum(d['real'],1 if d['id']=='andes_vol' else 0),''),
+            ('Objetivo',fnum(d['objetivo'],1 if d['id']=='andes_vol' else 0),''),('Real parcial' if d.get('parcial') else 'Real',fnum(d['real'],1 if d['id']=='andes_vol' else 0),''),
             ('Alcance',pct,'attention'),('Faltan',fnum(d['faltan'],1 if d['id']=='andes_vol' else 0),''),('Cobertura',cov,'')])
         sprite=globals().get('DECEMBER_PICTURES',{}).get(d['id'])
         if sprite and 'andes_ccc' in globals().get('OBJETIVOS',{}):
@@ -635,8 +635,9 @@ with tab_general:
         summary=pd.DataFrame(rows)
         st.caption(f'Período: **{fm.periodo_nombre(selected_ym)}** · Selección: **{desde:%d/%m/%Y} al {hasta:%d/%m/%Y}** · {len(xf):,} registros evaluados'.replace(',','.'))
         if selected_ym==(2026,12):
-            if by_id['andes_vol']['real'] is None:
-                st.warning('Volumen Andes pendiente de validar: hay combos vendidos sin cantidades o HL del componente Andes. No se asume un bulto por SKU.')
+            if by_id['andes_vol'].get('parcial'):
+                pending_codes=', '.join(by_id['andes_vol']['combos_pendientes'])
+                st.warning('Volumen Andes parcial: incluye HL directos y combos validados. Falta confirmar el aporte de los combos '+pending_codes+'. El volumen mostrado no es el total definitivo.')
             with st.expander('Auditoria de clientes y SKU Andes Origen'):
                 andes_pairs=_ddv_motor.detalle_andes(xf)
                 customer_names=reporte_clientes[['cliente_codigo','razon_social_reporte']].rename(
