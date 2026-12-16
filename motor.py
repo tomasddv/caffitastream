@@ -47,7 +47,7 @@ def set_runtime_profile(ym=None):
         PROMOTOR_LABELS['redbull']='Ccc Black'
     if profile=='2026-12':
         OBJETIVOS.clear();OBJETIVOS.update({
-            'cervezas':2277,
+            'cervezas':1227,
             'core':331,'pure_gold':379,'brahma_ft':394,
             'andes_ccc':859,'andes_tbd':3119,'andes_vol':1027.0,
             'redbull':360,'h2oh':405,'convivencia':210,

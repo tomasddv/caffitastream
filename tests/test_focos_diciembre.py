@@ -55,7 +55,7 @@ def test_december_goals_and_andes_volume_from_both_sources():
     padron=pd.DataFrame({"cliente_codigo":["1","2"]})
     try:
         motor.set_runtime_profile((2026,12))
-        assert motor.OBJETIVOS=={'cervezas':2277,'core':331,'pure_gold':379,'brahma_ft':394,'andes_ccc':859,
+        assert motor.OBJETIVOS=={'cervezas':1227,'core':331,'pure_gold':379,'brahma_ft':394,'andes_ccc':859,
                                  'andes_tbd':3119,'andes_vol':1027.0,'convivencia':210,
                                  'redbull':360,'h2oh':405}
         rows,_,_,x=motor.compute_sales(bultos,padron,date(2026,12,1),date(2026,12,11),volumen=volumen)
